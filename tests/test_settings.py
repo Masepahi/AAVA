@@ -7,19 +7,27 @@ from pathlib import Path
 
 import pytest
 
-from aava.settings import Settings, SettingsStore, VALID_MODES, VALID_SHORTCUTS
+from aava.settings import (
+    Settings,
+    SettingsStore,
+    VALID_ACTIVATION_MODES,
+    VALID_MODES,
+    VALID_SHORTCUTS,
+)
 from aava.transcription.models import MODEL_SPECS, recommended_model
 
 
 def test_defaults_are_sane():
     s = Settings().validated()
     assert s.shortcut == "right_alt"
+    assert s.activation_mode == "double_tap_esc"
     assert s.microphone is None
     assert s.run_at_startup is False
     assert s.processing_mode == "auto"
     assert s.model in MODEL_SPECS
     assert "right_alt" in VALID_SHORTCUTS
     assert set(VALID_MODES) == {"auto", "cuda", "cpu"}
+    assert set(VALID_ACTIVATION_MODES) == {"double_tap_esc", "hold"}
 
 
 def test_missing_file_loads_defaults_and_does_not_create_file(tmp_path: Path):
@@ -36,6 +44,7 @@ def test_save_and_load_roundtrip_all_fields(app_paths):
     store = SettingsStore(app_paths.settings_file)
     original = Settings(
         shortcut="f8",
+        activation_mode="hold",
         microphone="Windows WASAPI|Microphone (USB Audio Device)",
         run_at_startup=True,
         processing_mode="cpu",
@@ -49,6 +58,7 @@ def test_save_and_load_roundtrip_all_fields(app_paths):
     assert "پردازش" not in raw  # only keys/values, not UI strings
     data = json.loads(raw)
     assert data["shortcut"] == "f8"
+    assert data["activation_mode"] == "hold"
     assert data["model"] == "medium"
     assert not list(app_paths.settings_file.parent.glob("*.tmp"))
 
@@ -63,6 +73,7 @@ def test_invalid_values_are_sanitized(tmp_path: Path):
         json.dumps(
             {
                 "shortcut": "ctrl+alt+delete",
+                "activation_mode": "telepathy",
                 "microphone": 12345,
                 "run_at_startup": "yes",
                 "processing_mode": "quantum",
@@ -75,6 +86,7 @@ def test_invalid_values_are_sanitized(tmp_path: Path):
     store = SettingsStore(path, defaults=Settings(model="small"))
     loaded = store.load()
     assert loaded.shortcut == "right_alt"
+    assert loaded.activation_mode == "double_tap_esc"
     assert loaded.microphone is None
     assert loaded.run_at_startup is False
     assert loaded.processing_mode == "auto"
@@ -97,13 +109,35 @@ def test_corrupt_or_non_object_json_falls_back_to_defaults(tmp_path: Path, conte
     assert loaded.model == "small"
 
 
+def test_legacy_1_0_settings_without_activation_mode_default_to_double_tap(tmp_path: Path):
+    # Existing 1.0.0 users have no activation_mode key; they must move to the
+    # new double-tap + Esc interaction automatically.
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"shortcut": "f8", "processing_mode": "auto", "model": "small"}), encoding="utf-8")
+    store = SettingsStore(path, defaults=Settings(model="small"))
+    loaded = store.load()
+    assert loaded.shortcut == "f8"
+    assert loaded.activation_mode == "double_tap_esc"
+
+
+def test_invalid_activation_mode_falls_back_to_store_default(tmp_path: Path):
+    path = tmp_path / "settings.json"
+    path.write_text(json.dumps({"activation_mode": "weird"}), encoding="utf-8")
+    store = SettingsStore(path, defaults=Settings(activation_mode="hold"))
+    assert store.load().activation_mode == "hold"
+
+
 def test_utf8_bom_settings_written_by_notepad_load_correctly(tmp_path: Path):
     path = tmp_path / "settings.json"
-    body = json.dumps({"shortcut": "f9", "model": "small", "processing_mode": "cpu"}, ensure_ascii=False)
+    body = json.dumps(
+        {"shortcut": "f9", "activation_mode": "hold", "model": "small", "processing_mode": "cpu"},
+        ensure_ascii=False,
+    )
     path.write_bytes(b"\xef\xbb\xbf" + body.encode("utf-8"))
     store = SettingsStore(path)
     loaded = store.load()
     assert loaded.shortcut == "f9" and loaded.model == "small" and loaded.processing_mode == "cpu"
+    assert loaded.activation_mode == "hold"
 
 
 def test_too_long_or_blank_microphone_key_is_rejected():

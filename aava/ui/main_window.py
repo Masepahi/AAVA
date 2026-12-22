@@ -112,38 +112,32 @@ class MainWindow(QMainWindow):
         hero_layout.setContentsMargins(18, 15, 18, 15)
         hero_layout.setSpacing(10)
         hero_top = QHBoxLayout()
-        hero_top.setSpacing(8)
+        hero_top.setSpacing(10)
         hero_title = QLabel("میانبر گفتار", self)
         hero_title.setObjectName("fieldLabel")
-        hero_top.addWidget(hero_title)
-        hero_top.addStretch(1)
-        always = QLabel("همیشه در دسترس", self)
-        always.setObjectName("muted")
-        hero_top.addWidget(always)
-        hero_layout.addLayout(hero_top)
-
-        key_row = QHBoxLayout()
-        key_row.setSpacing(14)
+        hero_top.addWidget(hero_title, 0, Qt.AlignmentFlag.AlignVCenter)
         self.keycap = QLabel("Alt راست", self)
         self.keycap.setObjectName("keycap")
         self.keycap.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        key_row.addWidget(self.keycap, 0, Qt.AlignmentFlag.AlignVCenter)
+        hero_top.addWidget(self.keycap, 0, Qt.AlignmentFlag.AlignVCenter)
+        hero_top.addStretch(1)
+        self.mode_label = QLabel("دو بار بزنید + Esc", self)
+        self.mode_label.setObjectName("muted")
+        hero_top.addWidget(self.mode_label, 0, Qt.AlignmentFlag.AlignVCenter)
+        hero_layout.addLayout(hero_top)
 
-        key_text = QVBoxLayout()
-        key_text.setSpacing(4)
         self.shortcut_help = QLabel(
-            "برای صحبت نگه دارید، فارسی بگویید و رها کنید؛ متن به‌صورت خودکار تایپ می‌شود.",
+            "دو بار سریع «Alt راست» را بزنید، فارسی بگویید و برای پایان Esc را بزنید؛ "
+            "متن به‌صورت خودکار تایپ می‌شود.",
             self,
         )
         self.shortcut_help.setWordWrap(True)
         self.shortcut_help.setStyleSheet("font-size: 13px; color: #DCE7F6; font-weight: 600;")
+        hero_layout.addWidget(self.shortcut_help)
         self.shortcut_hint = QLabel("", self)
         self.shortcut_hint.setObjectName("hint")
         self.shortcut_hint.setWordWrap(True)
-        key_text.addWidget(self.shortcut_help)
-        key_text.addWidget(self.shortcut_hint)
-        key_row.addLayout(key_text, 1)
-        hero_layout.addLayout(key_row)
+        hero_layout.addWidget(self.shortcut_hint)
 
         idle_hint = QLabel("برای استفاده روزمره لازم نیست این پنجره باز باشد؛ آوا در سامانه (System Tray) فعال می‌ماند.", self)
         idle_hint.setObjectName("muted")
@@ -382,7 +376,21 @@ class MainWindow(QMainWindow):
 
         # Shortcut card
         self.keycap.setText(state["shortcut_label_fa"])
-        self.shortcut_hint.setText(state["shortcut_hint_fa"])
+        activation_mode = state.get("activation_mode", "double_tap_esc")
+        double_tap = activation_mode == "double_tap_esc"
+        self.mode_label.setText("دو بار بزنید + Esc" if double_tap else "نگه دارید")
+        self.shortcut_help.setText(
+            state.get("activation_instruction_fa")
+            or (
+                f"دو بار سریع «{state['shortcut_label_fa']}» را بزنید، فارسی بگویید و برای پایان Esc را بزنید."
+                if double_tap
+                else f"«{state['shortcut_label_fa']}» را نگه دارید، فارسی بگویید و رها کنید."
+            )
+        )
+        hint = state["shortcut_hint_fa"]
+        if double_tap:
+            hint = "نگه‌داشتن کلید به‌تنهایی ضبط را شروع نمی‌کند. " + hint
+        self.shortcut_hint.setText(hint)
 
         # Model setup / download banner
         show_download = (not installed) or downloading
@@ -437,7 +445,10 @@ class MainWindow(QMainWindow):
 
         # Stats
         if activity == "recording":
-            state_text = f"در حال ضبط — {format_clock(float(state['recording_elapsed']))}"
+            if state.get("activation_mode") == "hold":
+                state_text = f"در حال ضبط — {format_clock(float(state['recording_elapsed']))}"
+            else:
+                state_text = f"در حال ضبط (پایان: Esc) — {format_clock(float(state['recording_elapsed']))}"
         elif activity == "mic_test":
             state_text = "در حال تست میکروفون…"
         elif activity == "processing":

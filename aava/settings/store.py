@@ -9,18 +9,21 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 
+from ..keyboard.shortcuts import ACTIVATION_MODES, DEFAULT_ACTIVATION_MODE
 from ..transcription.models import DEFAULT_GPU_MODEL, MODEL_SPECS
 
 logger = logging.getLogger("aava.settings")
 
 VALID_MODES = ("auto", "cuda", "cpu")
 VALID_SHORTCUTS = ("right_alt", "right_ctrl", "f8", "f9", "f10", "ctrl_space")
+VALID_ACTIVATION_MODES = ACTIVATION_MODES
 MAX_MICROPHONE_KEY_LEN = 512
 
 
 @dataclass
 class Settings:
     shortcut: str = "right_alt"
+    activation_mode: str = DEFAULT_ACTIVATION_MODE  # double_tap_esc | hold
     microphone: str | None = None       # device key; None = system default
     run_at_startup: bool = False
     processing_mode: str = "auto"       # auto | cuda | cpu
@@ -28,6 +31,9 @@ class Settings:
 
     def validated(self) -> "Settings":
         shortcut = self.shortcut if self.shortcut in VALID_SHORTCUTS else "right_alt"
+        activation_mode = (
+            self.activation_mode if self.activation_mode in ACTIVATION_MODES else DEFAULT_ACTIVATION_MODE
+        )
         mode = self.processing_mode if self.processing_mode in VALID_MODES else "auto"
         model = self.model if self.model in MODEL_SPECS else DEFAULT_GPU_MODEL
         mic = self.microphone
@@ -35,6 +41,7 @@ class Settings:
             mic = None
         return Settings(
             shortcut=shortcut,
+            activation_mode=activation_mode,
             microphone=mic,
             run_at_startup=self.run_at_startup if isinstance(self.run_at_startup, bool) else False,
             processing_mode=mode,
@@ -77,6 +84,8 @@ class SettingsStore:
                 raw_merged["model"] = self.defaults.model
             if raw_merged.get("shortcut") not in VALID_SHORTCUTS:
                 raw_merged["shortcut"] = self.defaults.shortcut
+            if raw_merged.get("activation_mode") not in ACTIVATION_MODES:
+                raw_merged["activation_mode"] = self.defaults.activation_mode
             if raw_merged.get("processing_mode") not in VALID_MODES:
                 raw_merged["processing_mode"] = self.defaults.processing_mode
             try:
@@ -100,8 +109,10 @@ class SettingsStore:
             os.replace(tmp, self.path)
             self._settings = clean
             self._existed = True
-        logger.info("settings_saved", extra={"shortcut": clean.shortcut, "mode": clean.processing_mode,
-                                             "model": clean.model, "startup": clean.run_at_startup})
+        logger.info("settings_saved", extra={
+            "shortcut": clean.shortcut, "activation_mode": clean.activation_mode,
+            "mode": clean.processing_mode, "model": clean.model, "startup": clean.run_at_startup,
+        })
         return clean
 
     @property

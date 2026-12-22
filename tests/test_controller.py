@@ -148,7 +148,7 @@ def test_ptt_success_end_to_end_types_normalized_text_to_target_and_deletes_temp
     assert h.recorder.starts == [None]
     assert c.ui_state()["activity"] == "recording"
     assert c.ui_state()["recording"] is True
-    assert h.overlays[-1] == ("recording", "در حال ضبط…")
+    assert h.overlays[-1] == ("recording", "در حال ضبط… — برای پایان Esc بزنید")
 
     # Auto-repeat or duplicate press must never open a second recording.
     c.ptt_pressed.emit()
@@ -181,6 +181,20 @@ def test_ptt_success_end_to_end_types_normalized_text_to_target_and_deletes_temp
     assert ("success", "متن تایپ شد.") in h.overlays
     assert state["engine"]["state"] == "ready" and state["engine"]["device"] == "cpu"
     assert state["engine"]["model"] == "large-v3-turbo"
+    assert state["activation_mode"] == "double_tap_esc"
+    assert "دو بار" in state["activation_instruction_fa"] and "Esc" in state["activation_instruction_fa"]
+    assert h.hook.finish_calls >= 1  # hook interaction is cleared when recording ends
+
+
+def test_hold_mode_keeps_original_overlay_text(make, qtbot):
+    h = make(settings=Settings(activation_mode="hold"))
+    c = h.controller
+    c.ptt_pressed.emit()
+    assert h.overlays[-1] == ("recording", "در حال ضبط…")
+    assert "نگه دارید" in c.ui_state()["activation_instruction_fa"]
+    c.ptt_released.emit()
+    qtbot.waitUntil(lambda: len(h.injector.calls) == 1, timeout=5000)
+    wait_idle(qtbot, h)
 
 
 def test_clipboard_only_fallback_is_reported_without_claiming_typed(make, qtbot):
@@ -210,6 +224,7 @@ def test_ptt_cancel_discards_audio_and_never_transcribes(make, qtbot):
     assert c.ui_state()["recording"] is True
     c.ptt_cancelled.emit()
     assert h.recorder.discard_calls == 1
+    assert h.hook.finish_calls == 1
     assert c.ui_state()["recording"] is False
     assert c.ui_state()["activity"] == "idle"
     assert h.overlays[-1] == ("info", "ضبط لغو شد.")
@@ -228,6 +243,7 @@ def test_missing_model_blocks_recording_and_requests_main_window(make, qtbot):
     c.ptt_pressed.emit()
     assert h.recorder.starts == []
     assert c.ui_state()["recording"] is False
+    assert h.hook.finish_calls == 1  # a rejected double-tap must not leave the hook armed
     assert len(h.show_events) == 1
     assert h.overlays == []  # no abrupt overlay; main window setup banner explains
     assert len(h.notifications) == 1
@@ -248,6 +264,7 @@ def test_recorder_failure_reports_privacy_error_and_does_not_enter_recording(mak
     c.ptt_pressed.emit()
     assert c.ui_state()["recording"] is False
     assert c.ui_state()["activity"] == "idle"
+    assert h.hook.finish_calls == 1
     state = c.ui_state()
     assert state["last_error_privacy"] is True
     assert state["last_message"] == err.message_fa
@@ -296,6 +313,7 @@ def test_recording_watchdog_finishes_on_device_loss(make, qtbot):
     qtbot.waitUntil(lambda: len(h.injector.calls) == 1, timeout=5000)
     wait_idle(qtbot, h)
     assert h.recorder.stop_calls == [False]
+    assert h.hook.finish_calls == 1
     assert h.injector.calls == [(h.factory.text, 4242)]
 
 
@@ -576,6 +594,7 @@ def test_apply_settings_persists_updates_shortcut_startup_and_reloads_engine(mak
     assert c.settings == new
     assert h.store.load() == new
     assert h.hook.updates == ["f8"]
+    assert h.hook.activation_modes == ["double_tap_esc"]
     assert h.startup.calls == [True]
     assert c.ui_state()["shortcut_label_fa"] == "F8"
     assert c.ui_state()["mic_label"] == FAKE_DEVICE_2.name
@@ -586,6 +605,27 @@ def test_apply_settings_persists_updates_shortcut_startup_and_reloads_engine(mak
     qtbot.waitUntil(lambda: c.ui_state()["engine"]["state"] == "ready", timeout=3000)
     assert c.ui_state()["engine"]["model"] == "small"
     assert ("small", "cpu") in h.factory.load_calls
+
+
+def test_apply_settings_activation_mode_only_updates_hook_and_persists(make, qtbot):
+    h = make()
+    c = h.controller
+    new = Settings(activation_mode="hold")  # shortcut and everything else stay default
+    ok, message = c.apply_settings(new)
+    assert (ok, message) == (True, "")
+    assert c.settings.activation_mode == "hold"
+    assert h.store.load().activation_mode == "hold"
+    assert h.hook.updates == ["right_alt"]
+    assert h.hook.activation_modes == ["hold"]
+    state = c.ui_state()
+    assert state["activation_mode"] == "hold"
+    assert state["activation_mode_label_fa"].startswith("نگه‌داشتن")
+    assert "نگه دارید" in state["activation_instruction_fa"]
+    # Switching back to double tap is also applied without a restart.
+    ok2, _ = c.apply_settings(Settings(activation_mode="double_tap_esc"))
+    assert ok2 is True
+    assert h.hook.activation_modes == ["hold", "double_tap_esc"]
+    assert c.settings.activation_mode == "double_tap_esc"
 
 
 def test_apply_settings_startup_failure_changes_nothing(make, qtbot):

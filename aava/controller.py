@@ -28,7 +28,14 @@ from .audio.recorder import (
 )
 from .audio.wav import TARGET_SAMPLE_RATE, read_wav, remove_file, resample_audio, save_wav
 from .keyboard.hook import KeyboardHook
-from .keyboard.shortcuts import get_shortcut, shortcut_label_fa
+from .keyboard.shortcuts import (
+    ACTIVATION_DOUBLE_TAP_ESC,
+    ACTIVATION_HOLD,
+    activation_mode_label_fa,
+    get_shortcut,
+    shortcut_label_fa,
+    trigger_instruction_fa,
+)
 from .logging_setup import log_event
 from .paths import AppPaths
 from .settings import Settings, SettingsStore, VALID_SHORTCUTS
@@ -49,6 +56,9 @@ from .transcription.models import MODEL_SPECS, ModelManager, get_spec
 from .transcription.service import WhisperService
 
 logger = logging.getLogger("aava.controller")
+
+RECORDING_OVERLAY_HOLD = "در حال ضبط…"
+RECORDING_OVERLAY_DOUBLE_TAP = "در حال ضبط… — برای پایان Esc بزنید"
 
 
 def _clone_engine_state(state: dict[str, Any]) -> dict[str, Any]:
@@ -122,6 +132,7 @@ class AppController(QObject):
         if hook is None and install_hook:
             hook = KeyboardHook(
                 shortcut_id=self.settings.shortcut,
+                activation_mode=self.settings.activation_mode,
                 on_press=self.ptt_pressed.emit,
                 on_release=self.ptt_released.emit,
                 on_cancel=self.ptt_cancelled.emit,
@@ -445,6 +456,9 @@ class AppController(QObject):
             "shortcut_id": s.shortcut,
             "shortcut_label_fa": shortcut_label_fa(s.shortcut),
             "shortcut_hint_fa": get_shortcut(s.shortcut).hint_fa,
+            "activation_mode": s.activation_mode,
+            "activation_mode_label_fa": activation_mode_label_fa(s.activation_mode),
+            "activation_instruction_fa": trigger_instruction_fa(s.shortcut, s.activation_mode),
             "microphone_setting": s.microphone,
             "mic_label": mic_label,
             "mic_display": mic_display,
@@ -549,6 +563,20 @@ class AppController(QObject):
     # ------------------------------------------------------------------
     # Push-to-talk flow
     # ------------------------------------------------------------------
+    def _notify_hook_finished(self) -> None:
+        """Clear an unfulfilled double-tap/Esc interaction in the keyboard hook."""
+        finish = getattr(self.hook, "interaction_finished", None) if self.hook is not None else None
+        if callable(finish):
+            try:
+                finish()
+            except Exception:
+                logger.exception("hook_interaction_finished_failed")
+
+    def _recording_overlay_message(self) -> str:
+        if self.settings.activation_mode == ACTIVATION_DOUBLE_TAP_ESC:
+            return RECORDING_OVERLAY_DOUBLE_TAP
+        return RECORDING_OVERLAY_HOLD
+
     @Slot()
     def _on_ptt_pressed(self) -> None:
         if self._shutting_down:
@@ -558,27 +586,33 @@ class AppController(QObject):
             return
         if not self.models.is_installed(self.settings.model):
             message = "مدل گفتار هنوز دریافت نشده است. در پنجره آوا روی «دریافت مدل» بزنید."
+            self._notify_hook_finished()
             self._report_error(message, overlay=False, notify=True)
             self.show_window_requested.emit()
             return
         if self._mic_test_active:
+            self._notify_hook_finished()
             self._report_error("میکروفون در حال تست است؛ لطفاً چند لحظه صبر کنید.", overlay=False, notify=False)
             return
         if self.recorder.state != "idle":
             logger.info("ptt_ignored_recorder_busy", extra={"recorder_state": self.recorder.state})
+            self._notify_hook_finished()
             return
         try:
             device = self.recorder.start(self.settings.microphone)
         except RecorderBusyError:
             logger.info("duplicate_recording_prevented")
+            self._notify_hook_finished()
             return
         except RecordingError as exc:
             self.refresh_devices()
+            self._notify_hook_finished()
             self._report_audio_error(exc)
             return
         except Exception as exc:
             logger.exception("recording_start_failed")
             self.refresh_devices()
+            self._notify_hook_finished()
             self._report_error("شروع ضبط صدا ناموفق بود. اتصال میکروفون را بررسی کنید.", overlay=True, notify=True, privacy=True)
             return
 
@@ -592,20 +626,23 @@ class AppController(QObject):
             self.notification_requested.emit("آوا", note, False, False)
         else:
             self._last_message = ""
-        self.overlay_requested.emit("recording", "در حال ضبط…")
+        self.overlay_requested.emit("recording", self._recording_overlay_message())
         self.state_changed.emit()
 
     @Slot()
     def _on_ptt_released(self) -> None:
         if not self._recording:
+            self._notify_hook_finished()
             return
         self._finish_ptt_recording()
 
     @Slot()
     def _on_ptt_cancelled(self) -> None:
         if not self._recording:
+            self._notify_hook_finished()
             return
         self._recording = False
+        self._notify_hook_finished()
         try:
             self.recorder.discard()
         except Exception:
@@ -623,6 +660,7 @@ class AppController(QObject):
         if not self._recording:
             return
         self._recording = False
+        self._notify_hook_finished()
         started = self._recording_started
         result: RecordingResult | None = None
         try:
@@ -1202,8 +1240,8 @@ class AppController(QObject):
             return False, "ذخیره تنظیمات ناموفق بود. دسترسی به پوشه داده‌های آوا را بررسی کنید."
 
         self.settings = saved
-        if saved.shortcut != old.shortcut and self.hook is not None:
-            self.hook.update_shortcut(saved.shortcut)
+        if (saved.shortcut != old.shortcut or saved.activation_mode != old.activation_mode) and self.hook is not None:
+            self.hook.update_shortcut(saved.shortcut, saved.activation_mode)
         if saved.processing_mode != old.processing_mode or saved.model != old.model:
             self.service.configure(saved.processing_mode, saved.model)
             self._engine_state = self._initial_engine_state()

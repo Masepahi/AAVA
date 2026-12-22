@@ -208,6 +208,9 @@ class FakeHook:
         self.start_calls = 0
         self.stop_calls = 0
         self.updates: list[str] = []
+        self.activation_modes: list[str] = []
+        self.activation_mode = "double_tap_esc"
+        self.finish_calls = 0
         self.poll_count = 0
         self.start_error: Exception | None = None
 
@@ -226,9 +229,15 @@ class FakeHook:
         self.poll_count += 1
         return False
 
-    def update_shortcut(self, shortcut_id: str) -> None:
+    def update_shortcut(self, shortcut_id: str, activation_mode: str | None = None) -> None:
         self.updates.append(shortcut_id)
         self.shortcut_id = shortcut_id
+        if activation_mode is not None:
+            self.activation_modes.append(activation_mode)
+            self.activation_mode = activation_mode
+
+    def interaction_finished(self) -> None:
+        self.finish_calls += 1
 
 
 class FakeStartup:

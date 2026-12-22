@@ -15,11 +15,19 @@ from PySide6.QtWidgets import (
 from .icons import app_pixmap
 from .theme import fa_digits
 
-_STEPS = [
-    ("۱", "کلید میانبر را نگه دارید و فارسی صحبت کنید."),
-    ("۲", "کلید را رها کنید؛ متن به‌صورت خودکار در برنامه فعال تایپ و در کلیپ‌بورد کپی می‌شود."),
-    ("۳", "برای شروع، مدل گفتار فارسی را یک‌بار دریافت کنید. بعد از آن همه‌چیز آفلاین است."),
-]
+def _build_steps(state: dict) -> list[tuple[str, str]]:
+    shortcut = state.get("shortcut_label_fa") or "Alt راست"
+    if state.get("activation_mode") == "hold":
+        return [
+            ("۱", f"کلید «{shortcut}» را نگه دارید و فارسی صحبت کنید."),
+            ("۲", "کلید را رها کنید؛ متن به‌صورت خودکار در برنامه فعال تایپ و در کلیپ‌بورد کپی می‌شود."),
+            ("۳", "برای شروع، مدل گفتار فارسی را یک‌بار دریافت کنید. بعد از آن همه‌چیز آفلاین است."),
+        ]
+    return [
+        ("۱", f"دو بار سریع کلید «{shortcut}» را بزنید و فارسی صحبت کنید."),
+        ("۲", "برای پایان صحبت Esc را بزنید؛ متن به‌صورت خودکار در برنامه فعال تایپ و در کلیپ‌بورد کپی می‌شود."),
+        ("۳", "برای شروع، مدل گفتار فارسی را یک‌بار دریافت کنید. بعد از آن همه‌چیز آفلاین است."),
+    ]
 
 
 class FirstRunDialog(QDialog):
@@ -60,7 +68,8 @@ class FirstRunDialog(QDialog):
         steps_layout = QVBoxLayout(steps_card)
         steps_layout.setContentsMargins(16, 14, 16, 14)
         steps_layout.setSpacing(10)
-        for number, text in _STEPS:
+        steps = _build_steps(self.state)
+        for number, text in steps:
             row = QHBoxLayout()
             row.setSpacing(10)
             badge = QLabel(fa_digits(number), self)

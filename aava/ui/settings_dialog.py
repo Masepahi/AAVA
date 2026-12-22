@@ -21,7 +21,12 @@ from PySide6.QtWidgets import (
 )
 
 from ..audio.devices import DeviceInfo
-from ..keyboard.shortcuts import SHORTCUTS
+from ..keyboard.shortcuts import (
+    ACTIVATION_DOUBLE_TAP_ESC,
+    ACTIVATION_HOLD,
+    ACTIVATION_LABELS_FA,
+    SHORTCUTS,
+)
 from ..settings import Settings
 from ..transcription.hardware import HardwareInfo
 from ..transcription.models import MODEL_SPECS, ModelManager
@@ -32,6 +37,10 @@ MODE_OPTIONS = [
     ("auto", "خودکار (پیشنهادی)"),
     ("cuda", "پردازنده گرافیکی (CUDA)"),
     ("cpu", "پردازنده مرکزی (CPU)"),
+]
+ACTIVATION_OPTIONS = [
+    (ACTIVATION_DOUBLE_TAP_ESC, ACTIVATION_LABELS_FA[ACTIVATION_DOUBLE_TAP_ESC]),
+    (ACTIVATION_HOLD, ACTIVATION_LABELS_FA[ACTIVATION_HOLD]),
 ]
 
 
@@ -59,7 +68,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("تنظیمات آوا")
         self.setWindowIcon(app_icon("idle"))
         self.setModal(True)
-        self.resize(540, 770)
+        self.resize(540, 800)
         self.setMinimumWidth(500)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._build_ui()
@@ -74,7 +83,7 @@ class SettingsDialog(QDialog):
             if screen is not None:
                 area = screen.availableGeometry()
                 width = min(540, max(480, area.width() - 40))
-                height = min(780, max(480, area.height() - 56))
+                height = min(820, max(480, area.height() - 56))
                 self.resize(width, height)
 
     # ------------------------------------------------------------------
@@ -101,8 +110,17 @@ class SettingsDialog(QDialog):
         )
         content = QWidget(scroll)
         form = QVBoxLayout(content)
-        form.setContentsMargins(0, 6, 0, 4)
-        form.setSpacing(7)
+        form.setContentsMargins(0, 4, 0, 2)
+        form.setSpacing(5)
+
+        # ---- Activation method ----------------------------------------
+        form.addWidget(self._label("روش استفاده"))
+        self.activation_combo = self._combo()
+        for mode_id, label in ACTIVATION_OPTIONS:
+            self.activation_combo.addItem(label, mode_id)
+        self.activation_combo.currentIndexChanged.connect(self._update_hints)
+        form.addWidget(self.activation_combo)
+        form.addSpacing(5)
 
         # ---- Shortcut --------------------------------------------------
         form.addWidget(self._label("میانبر سراسری گفتار"))
@@ -230,6 +248,8 @@ class SettingsDialog(QDialog):
 
     # ------------------------------------------------------------------
     def _populate_all(self) -> None:
+        idx = self.activation_combo.findData(self._settings.activation_mode)
+        self.activation_combo.setCurrentIndex(max(0, idx))
         idx = self.shortcut_combo.findData(self._settings.shortcut)
         self.shortcut_combo.setCurrentIndex(max(0, idx))
         self._populate_microphones(self._devices, self._settings.microphone)
@@ -274,12 +294,19 @@ class SettingsDialog(QDialog):
     def _update_hints(self, *_args) -> None:
         sid = self.shortcut_combo.currentData() or "right_alt"
         spec = SHORTCUTS.get(sid)
+        act_mode = getattr(self, "activation_combo", None)
+        activation = (act_mode.currentData() if act_mode is not None else None) or ACTIVATION_DOUBLE_TAP_ESC
         if spec:
-            prefix = "کلید پیش‌فرض است. " if sid == "right_alt" else ""
-            altgr = ""
+            prefix = "کلید پیش‌فرض. " if sid == "right_alt" else ""
+            if activation == ACTIVATION_DOUBLE_TAP_ESC:
+                how = "دو بار زدن سریع = شروع ضبط، Esc = پایان. نگه‌داشتن کلید به‌تنهایی ضبط را شروع نمی‌کند."
+            else:
+                how = "برای صحبت کلید را نگه دارید و پس از پایان، رها کنید."
             if sid == "right_alt":
-                altgr = " اگر Alt راست در برنامه‌ای با AltGr تداخل داشت، «Ctrl راست» یا یک کلید F را انتخاب کنید."
-            self.shortcut_hint.setText(prefix + spec.hint_fa + "." + altgr)
+                extra = "در صورت تداخل Alt راست با AltGr، «Ctrl راست» یا یک کلید F را انتخاب کنید."
+            else:
+                extra = spec.hint_fa + "."
+            self.shortcut_hint.setText(prefix + how + " " + extra)
 
         selected_mic = self.mic_combo.currentData()
         if not self._devices:
@@ -337,6 +364,7 @@ class SettingsDialog(QDialog):
     def build_settings(self) -> Settings:
         return Settings(
             shortcut=self.shortcut_combo.currentData() or "right_alt",
+            activation_mode=self.activation_combo.currentData() or ACTIVATION_DOUBLE_TAP_ESC,
             microphone=self.mic_combo.currentData(),
             run_at_startup=self.startup_check.isChecked(),
             processing_mode=self.mode_combo.currentData() or "auto",

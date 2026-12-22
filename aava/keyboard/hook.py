@@ -15,11 +15,13 @@ from typing import Callable
 
 from .shortcuts import (
     Action,
+    DEFAULT_ACTIVATION_MODE,
     HookDecision,
-    HookState,
     KeyModifiers,
     LLKHF_EXTENDED,
+    ACTIVATION_HOLD,
     VK_CONTROL,
+    VK_ESCAPE,
     VK_LWIN,
     VK_MENU,
     VK_RCONTROL,
@@ -27,7 +29,9 @@ from .shortcuts import (
     VK_RWIN,
     VK_SHIFT,
     VK_SPACE,
+    create_hook_state,
     get_shortcut,
+    normalize_activation_mode,
 )
 
 logger = logging.getLogger("aava.keyboard.hook")
@@ -71,8 +75,12 @@ class KeyboardHook:
         on_release: Callable[[], None] | None = None,
         on_cancel: Callable[[], None] | None = None,
         replay_func: Callable[[object, object], None] | None = None,
+        activation_mode: str = DEFAULT_ACTIVATION_MODE,
+        clock: Callable[[], float] | None = None,
     ):
-        self.state = HookState(shortcut_id)
+        self._clock = clock
+        self._activation_mode = normalize_activation_mode(activation_mode)
+        self.state = create_hook_state(shortcut_id, self._activation_mode, clock=clock)
         self.on_press = on_press
         self.on_release = on_release
         self.on_cancel = on_cancel
@@ -107,7 +115,9 @@ class KeyboardHook:
             raise KeyboardHookError("keyboard hook thread did not start in time")
         if self._error:
             raise KeyboardHookError(self._error)
-        logger.info("keyboard_hook_started", extra={"shortcut": self.state.shortcut.id})
+        logger.info("keyboard_hook_started", extra={
+            "shortcut": self.state.shortcut.id, "activation_mode": self._activation_mode,
+        })
 
     def stop(self) -> None:
         thread = self._thread
@@ -125,10 +135,21 @@ class KeyboardHook:
         self._thread_id = 0
         logger.info("keyboard_hook_stopped")
 
-    def update_shortcut(self, shortcut_id: str) -> None:
+    def update_shortcut(self, shortcut_id: str, activation_mode: str | None = None) -> None:
+        mode = self._activation_mode if activation_mode is None else normalize_activation_mode(activation_mode)
         with self._lock:
-            self.state.update_shortcut(shortcut_id)
-        logger.info("keyboard_hook_shortcut_changed", extra={"shortcut": shortcut_id})
+            self._activation_mode = mode
+            self.state = create_hook_state(shortcut_id, mode, clock=self._clock)
+        logger.info("keyboard_hook_shortcut_changed", extra={
+            "shortcut": shortcut_id, "activation_mode": mode,
+        })
+
+    def interaction_finished(self) -> None:
+        """Controller informs the state machine that recording ended or was refused."""
+        with self._lock:
+            finish = getattr(self.state, "finish_interaction", None)
+            if callable(finish):
+                finish()
 
     # ---- Win32 thread --------------------------------------------------
     def _run(self) -> None:
@@ -261,20 +282,25 @@ class KeyboardHook:
         if not self.running:
             return False
         with self._lock:
-            if not self.state.active:
-                return False
             spec = self.state.shortcut
-            if spec.kind == "right_alt":
-                down = self._physical_down(VK_RMENU)
-            elif spec.kind == "right_ctrl":
-                down = self._physical_down(VK_RCONTROL)
-            elif spec.kind == "ctrl_space":
-                down = self._physical_down(VK_SPACE)
-            else:
-                down = self._physical_down(spec.vk)
-            decision = self.state.force_release_if_up(down)
+            mode = self._activation_mode
+        # Double-tap mode waits for Escape, so the trigger being up is irrelevant.
+        # We still poll to recover lost key-ups of swallowed keys and the Esc key.
+        if spec.kind == "right_alt":
+            down = self._physical_down(VK_RMENU)
+        elif spec.kind == "right_ctrl":
+            down = self._physical_down(VK_RCONTROL)
+        elif spec.kind == "ctrl_space":
+            down = self._physical_down(VK_SPACE)
+        else:
+            down = self._physical_down(spec.vk)
+        esc_down = self._physical_down(VK_ESCAPE)
+        with self._lock:
+            decision = self.state.poll_physical(down, esc_down)
         if decision is not None:
-            logger.warning("keyboard_hook_forced_release", extra={"shortcut": spec.id})
+            if decision.action is not None:
+                logger.warning("keyboard_hook_forced_release", extra={"shortcut": spec.id, "activation_mode": mode})
+                self._execute(decision)
+                return True
             self._execute(decision)
-            return True
         return False

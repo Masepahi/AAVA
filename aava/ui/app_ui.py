@@ -87,7 +87,10 @@ class AppUI(QObject):
         activity = state.get("activity")
         if activity in ("recording", "mic_test"):
             icon_state = "recording"
-            tip = "آوا — در حال ضبط"
+            if activity == "recording" and state.get("activation_mode") == "double_tap_esc":
+                tip = "آوا — در حال ضبط (برای پایان Esc بزنید)"
+            else:
+                tip = "آوا — در حال ضبط"
         elif activity == "processing":
             icon_state = "processing"
             tip = "آوا — در حال تبدیل گفتار به متن"
