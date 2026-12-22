@@ -1,0 +1,7 @@
+-r requirements-gpu.txt
+pytest>=8,<10
+pytest-qt>=4.4,<5
+pillow>=10
+pyinstaller>=6.10,<7
+# Only used to regenerate the synthetic Persian audio fixture / icons.
+edge-tts>=7
