@@ -4,7 +4,7 @@
 
 #define MyAppName "AAVA"
 #define MyAppNameFa "آوا"
-#define MyAppVersion "1.1.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Masepahi"
 #define MyAppURL "https://github.com/Masepahi/AAVA"
 #define MyAppExeName "AAVA.exe"
@@ -18,7 +18,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
-VersionInfoVersion=1.1.0.0
+VersionInfoVersion=1.2.0.0
 VersionInfoDescription=AAVA - Persian Push-to-Talk Speech to Text Setup
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoCopyright=Copyright (c) 2026 Masepahi. MIT License.

@@ -46,7 +46,7 @@ only the controller mutates UI-facing state.
 | `aava/text_injection/injector.py` | Injection policy: clipboard first, focus/elevation/own-window checks, fallback statuses and Persian messages |
 | `aava/text_injection/win32.py` | Foreground HWND/PID and token-elevation queries |
 | `aava/transcription/normalize.py` | Persian normalisation: Arabic yeh/kaf/teh-marbuta, digits, ZWNJ lexicon and plural suffix, punctuation, whitespace |
-| `aava/transcription/models.py` | Model catalogue, approximate sizes, `ModelManager` (download + completeness check + cache cleanup) |
+| `aava/transcription/models.py` | Model catalogue (`large-v3` default GPU, `large-v3-turbo`, `medium`, `small`), approximate sizes with Persian digits, `ModelManager` (download + completeness check + cache cleanup) |
 | `aava/transcription/hardware.py` | Discovers pip-bundled NVIDIA DLLs, prepends to PATH / `os.add_dll_directory`, probes CUDA via CTranslate2 |
 | `aava/transcription/engine.py` | `WhisperEngine`: CUDA→CPU attempts, energy speech gate, pause-aware chunk splitter, forced Persian transcription, normalization |
 | `aava/transcription/service.py` | `SerialWorker` + `WhisperService`: one permanent model instance, background load, queued jobs, engine events |
@@ -106,8 +106,16 @@ The engine was tuned against a real Persian speech fixture on the target RTX 406
 - `without_timestamps=True` is used because chunks are already bounded and text-only
   output is required. Pause-aware splitting preserves every sample and splits long
   audio near 20 s at measured low-energy regions.
-- CPU fallback uses `int8`; CUDA uses `float16`; model weights are never reloaded for
-  each recording.
+- CPU fallback uses `int8`; CUDA uses `int8_float16` for the default accuracy
+  model `large-v3` (keeps weights ~1.5 GB so the 3 GB model fits 8 GB GPUs such
+  as the RTX 4060 and runs fast) and `float16` for `large-v3-turbo`/`medium`/
+  `small`. On CUDA load failure the engine automatically falls back to the same
+  model on CPU. Model weights are never reloaded for each recording.
+- Model defaults are hardware-aware: `large-v3` when CUDA is available (better
+  accuracy for fast Persian speech), `small` on CPU-only machines. Existing
+  users still on `large-v3-turbo` see an upgrade banner that downloads/activates
+  `large-v3` with one click (`start_accuracy_upgrade`), without blocking their
+  current setup if the download fails.
 
 ## Threading and lifetime
 
@@ -143,5 +151,5 @@ PyInstaller builds an onedir distribution (`AAVA.exe` + `_internal/`) with Pytho
 PySide6 Essentials, Faster-Whisper/CTranslate2, ONNX Runtime (VAD), PyAV, portaudio,
 Vazirmatn fonts, and NVIDIA CUDA 12/cuDNN 9 DLLs under `_internal/nvidia/`. The
 speech model is intentionally excluded. Inno Setup wraps the directory into
-`AAVA-Setup-1.1.0.exe` with Start Menu/optional desktop shortcut, optional HKCU Run
+`AAVA-Setup-1.2.0.exe` with Start Menu/optional desktop shortcut, optional HKCU Run
 registration, and a standard uninstaller that leaves user data untouched.
