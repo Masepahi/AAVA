@@ -343,6 +343,60 @@ def test_engine_auto_uses_cuda_when_available(monkeypatch, tmp_path):
     assert calls["init"][0]["compute_type"] == "float16"
 
 
+def test_engine_large_v3_uses_int8_float16_on_cuda_for_8gb_gpus(monkeypatch, tmp_path):
+    folder = make_model_dir(tmp_path, "large-v3")
+    calls = install_fake_whisper(monkeypatch, texts=["سلام"], fail_devices=("cuda",))
+    monkeypatch.setattr(WhisperEngine, "_cuda_count", lambda self: 1)
+    eng = WhisperEngine(folder, "large-v3", "auto")
+    assert eng.cuda_compute_type == "int8_float16"
+    eng.load()
+    assert eng.device_used == "cpu" and eng.compute_type == "int8"
+    assert eng.fallback_used is True and eng.fallback_reason == "cuda_load_failed"
+    assert [(c["device"], c["compute_type"]) for c in calls["init"]] == [
+        ("cuda", "int8_float16"), ("cuda", "float16"), ("cpu", "int8"),
+    ]
+
+
+def test_engine_large_v3_uses_float16_cuda_when_quantized_load_fails(monkeypatch, tmp_path):
+    folder = make_model_dir(tmp_path, "large-v3")
+    calls = install_fake_whisper(monkeypatch, texts=["سلام"])
+    monkeypatch.setattr(WhisperEngine, "_cuda_count", lambda self: 1)
+
+    # Simulate only the first (int8_float16) CUDA attempt failing: patch the
+    # fake model to accept float16 after rejecting int8_float16.
+    import faster_whisper
+
+    original = faster_whisper.WhisperModel
+
+    class Float16OK(original):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get("compute_type") == "int8_float16":
+                calls["init"].append({"device": kwargs.get("device"), "compute_type": kwargs.get("compute_type")})
+                raise RuntimeError("simulated int8_float16 failure")
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(faster_whisper, "WhisperModel", Float16OK)
+    eng = WhisperEngine(folder, "large-v3", "auto")
+    eng.load()
+    assert eng.device_used == "cuda" and eng.compute_type == "float16"
+    assert eng.fallback_used is False
+    assert [(c["device"], c["compute_type"]) for c in calls["init"]] == [
+        ("cuda", "int8_float16"), ("cuda", "float16"),
+    ]
+    assert eng.transcribe(tone(0.5)).text == "سلام"
+
+
+def test_engine_turbo_keeps_float16_on_cuda(monkeypatch, tmp_path):
+    folder = make_model_dir(tmp_path, "large-v3-turbo")
+    calls = install_fake_whisper(monkeypatch, texts=["سلام"])
+    monkeypatch.setattr(WhisperEngine, "_cuda_count", lambda self: 1)
+    eng = WhisperEngine(folder, "large-v3-turbo", "auto")
+    assert eng.cuda_compute_type == "float16"
+    eng.load()
+    assert eng.device_used == "cuda" and eng.compute_type == "float16"
+    assert calls["init"][0]["compute_type"] == "float16"
+
+
 def test_engine_auto_falls_back_to_cpu_when_cuda_load_fails(monkeypatch, tmp_path):
     folder = make_model_dir(tmp_path)
     calls = install_fake_whisper(monkeypatch, texts=["سلام"], fail_devices=("cuda",))

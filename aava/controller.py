@@ -59,6 +59,7 @@ logger = logging.getLogger("aava.controller")
 
 RECORDING_OVERLAY_HOLD = "در حال ضبط…"
 RECORDING_OVERLAY_DOUBLE_TAP = "در حال ضبط… — برای پایان Esc بزنید"
+ACCURACY_UPGRADE_MODEL = "large-v3"
 
 
 def _clone_engine_state(state: dict[str, Any]) -> dict[str, Any]:
@@ -169,6 +170,7 @@ class AppController(QObject):
         self._download_model: str | None = None
         self._download_result: tuple[bool, str] | None = None
         self._download_bytes = 0
+        self._upgrade_target: str | None = None
         self._started = False
         self._shutting_down = False
 
@@ -446,6 +448,15 @@ class AppController(QObject):
             except (TypeError, ValueError):
                 pending_duration = None
 
+        upgrade_spec = get_spec(ACCURACY_UPGRADE_MODEL)
+        upgrade_installed = self.models.is_installed(ACCURACY_UPGRADE_MODEL)
+        upgrade_available = bool(
+            s.model == "large-v3-turbo"
+            and self.hardware.cuda_available
+            and s.processing_mode in ("auto", "cuda")
+            and not dl_active
+        )
+
         return {
             "activity": activity,
             "state_label_fa": state_label,
@@ -476,6 +487,11 @@ class AppController(QObject):
             "download_percent": dl_percent,
             "download_bytes": dl_bytes,
             "download_approx_bytes": spec.approx_bytes,
+            "accuracy_upgrade_available": upgrade_available,
+            "accuracy_upgrade_installed": upgrade_installed,
+            "accuracy_upgrade_model": ACCURACY_UPGRADE_MODEL,
+            "accuracy_upgrade_label_fa": upgrade_spec.label_fa,
+            "accuracy_upgrade_approx_label_fa": upgrade_spec.approx_label_fa,
             "processing_mode": s.processing_mode,
             "processing_mode_label_fa": self._mode_label(),
             "engine": _clone_engine_state(self._engine_state),
@@ -1173,6 +1189,27 @@ class AppController(QObject):
         logger.info("model_download_ui_started", extra={"model": target})
         return True
 
+    def start_accuracy_upgrade(self) -> bool:
+        """One-click upgrade from turbo to the higher-accuracy large-v3 model."""
+        if self._shutting_down:
+            return False
+        target = ACCURACY_UPGRADE_MODEL
+        if self.settings.model == target:
+            return False
+        if self._recording or self._mic_test_active:
+            self._report_error("در حال ضبط هستید؛ پس از پایان ضبط دوباره تلاش کنید.", overlay=False, notify=False)
+            return False
+        if self.models.is_installed(target):
+            return self.apply_settings(Settings(**{**self.settings.to_dict(), "model": target}))[0]
+        if self._download_model is not None:
+            return False
+        self._upgrade_target = target
+        if not self.start_model_download(target):
+            self._upgrade_target = None
+            return False
+        logger.info("accuracy_upgrade_download_started", extra={"model": target})
+        return True
+
     def _on_download_tick(self) -> None:
         if self._download_model is None:
             self._download_timer.stop()
@@ -1191,16 +1228,38 @@ class AppController(QObject):
         self._download_model = None
         self._download_result = None
         self._download_bytes = 0
+        upgrade_target = self._upgrade_target if self._upgrade_target == model_id else None
+        self._upgrade_target = None
         if ok:
+            switched = False
+            if upgrade_target == model_id and not self._recording:
+                try:
+                    self.settings = self.store.save(
+                        Settings(**{**self.settings.to_dict(), "model": model_id})
+                    )
+                    self.service.configure(self.settings.processing_mode, self.settings.model)
+                    switched = True
+                except OSError as exc:
+                    logger.error("accuracy_upgrade_save_failed", extra={"error": str(exc)})
             self._engine_state = {"state": "pending", "model": self.settings.model}
             label = get_spec(model_id).label_fa
-            self._last_message = f"مدل «{label}» با موفقیت دریافت شد."
-            self._last_error_privacy = False
-            self.download_finished.emit(True, model_id, "")
-            self.notification_requested.emit(
-                "آوا", "مدل گفتار آماده شد؛ اکنون می‌توانید با نگه داشتن میانبر صحبت کنید.", False, False,
-            )
-            self.overlay_requested.emit("success", "مدل گفتار آماده شد.")
+            if switched:
+                self._last_message = f"مدل «{label}» دریافت و برای گفتار سریع فعال شد."
+                self.notification_requested.emit(
+                    "آوا", "مدل دقیق فعال شد؛ از این پس گفتار سریع دقیق‌تر تبدیل می‌شود.", False, False,
+                )
+                self.overlay_requested.emit("success", "مدل دقیق فعال شد.")
+                self._last_error_privacy = False
+                self.download_finished.emit(True, model_id, "")
+                logger.info("accuracy_upgrade_activated", extra={"model": model_id})
+            else:
+                self._last_message = f"مدل «{label}» با موفقیت دریافت شد."
+                self._last_error_privacy = False
+                self.download_finished.emit(True, model_id, "")
+                self.notification_requested.emit(
+                    "آوا", "مدل گفتار آماده شد؛ اکنون می‌توانید با نگه داشتن میانبر صحبت کنید.", False, False,
+                )
+                self.overlay_requested.emit("success", "مدل گفتار آماده شد.")
             if model_id == self.settings.model and self.models.is_installed(model_id):
                 QTimer.singleShot(50, self._preload_model)
         else:

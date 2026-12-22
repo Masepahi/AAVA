@@ -43,6 +43,7 @@ class AppUI(QObject):
         self.main_window.mic_test_requested.connect(self._on_mic_test)
         self.main_window.retry_requested.connect(self.controller.retry_failed)
         self.main_window.download_requested.connect(self._on_download_clicked)
+        self.main_window.accuracy_upgrade_requested.connect(self._on_accuracy_upgrade_clicked)
         self.main_window.privacy_requested.connect(self._on_privacy_clicked)
         self.main_window.hidden_to_tray.connect(self._on_hidden_to_tray)
         self.main_window.exit_requested.connect(self.quit)
@@ -189,6 +190,10 @@ class AppUI(QObject):
     @Slot()
     def _on_download_clicked(self) -> None:
         self.controller.start_model_download()
+
+    @Slot()
+    def _on_accuracy_upgrade_clicked(self) -> None:
+        self.controller.start_accuracy_upgrade()
 
     @Slot()
     def _on_privacy_clicked(self) -> None:

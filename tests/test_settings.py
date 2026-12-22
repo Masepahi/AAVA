@@ -167,9 +167,11 @@ def test_save_overwrites_atomically(app_paths):
 
 def test_recommended_model_by_hardware():
     assert recommended_model(False) == "small"
-    assert recommended_model(True) == "large-v3-turbo"
+    assert recommended_model(True) == "large-v3"
+    assert MODEL_SPECS["large-v3"].repo_id == "Systran/faster-whisper-large-v3"
     assert MODEL_SPECS["large-v3-turbo"].repo_id == "mobiuslabsgmbh/faster-whisper-large-v3-turbo"
     assert MODEL_SPECS["small"].repo_id == "Systran/faster-whisper-small"
-    assert set(MODEL_SPECS) == {"large-v3-turbo", "medium", "small"}
+    assert set(MODEL_SPECS) == {"large-v3", "large-v3-turbo", "medium", "small"}
+    assert "گیگابایت" in MODEL_SPECS["large-v3"].approx_label_fa
     assert "گیگابایت" in MODEL_SPECS["large-v3-turbo"].approx_label_fa
     assert "مگابایت" in MODEL_SPECS["small"].approx_label_fa

@@ -160,6 +160,13 @@ class WhisperEngine:
     def cpu_threads(self) -> int:
         return max(1, min(8, os.cpu_count() or 4))
 
+    @property
+    def cuda_compute_type(self) -> str:
+        # Full Large V3 is ~3 GB in float16; int8 weights keep it comfortably
+        # inside 8 GB GPUs (e.g. RTX 4060) and faster, with better accuracy
+        # than Turbo for fast Persian speech. Other models use float16.
+        return "int8_float16" if self.model_id == "large-v3" else "float16"
+
     def _cuda_count(self) -> int:
         prepare_cuda_dll_paths()
         try:
@@ -184,17 +191,23 @@ class WhisperEngine:
         cuda_available = self._cuda_count() > 0
 
         attempts: list[tuple[str, str, str | None]] = []
+        cuda_compute = self.cuda_compute_type
+        cuda_attempts: list[tuple[str, str, str | None]] = [("cuda", cuda_compute, None)]
+        if cuda_compute != "float16":
+            # If the low-memory quantized load fails for any reason, still try
+            # full-precision CUDA before giving up on the GPU.
+            cuda_attempts.append(("cuda", "float16", None))
         if self.mode == "cpu":
             attempts.append(("cpu", "int8", None))
         elif self.mode == "cuda":
             if cuda_available:
-                attempts.append(("cuda", "float16", None))
+                attempts.extend(cuda_attempts)
                 attempts.append(("cpu", "int8", "cuda_load_failed"))
             else:
                 attempts.append(("cpu", "int8", "cuda_unavailable"))
         else:  # auto
             if cuda_available:
-                attempts.append(("cuda", "float16", None))
+                attempts.extend(cuda_attempts)
                 attempts.append(("cpu", "int8", "cuda_load_failed"))
             else:
                 attempts.append(("cpu", "int8", None))

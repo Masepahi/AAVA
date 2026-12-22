@@ -38,6 +38,7 @@ class MainWindow(QMainWindow):
     mic_test_requested = Signal()
     retry_requested = Signal()
     download_requested = Signal()
+    accuracy_upgrade_requested = Signal()
     privacy_requested = Signal()
     hidden_to_tray = Signal()
     exit_requested = Signal()
@@ -175,6 +176,23 @@ class MainWindow(QMainWindow):
         dl_layout.addLayout(dl_bottom)
         root.addWidget(self.download_banner)
 
+        # Higher-accuracy model recommendation --------------------------
+        self.upgrade_banner = QFrame(self)
+        self.upgrade_banner.setObjectName("banner")
+        up_layout = QHBoxLayout(self.upgrade_banner)
+        up_layout.setContentsMargins(16, 11, 16, 11)
+        up_layout.setSpacing(10)
+        self.upgrade_label = QLabel("", self)
+        self.upgrade_label.setWordWrap(True)
+        self.upgrade_label.setStyleSheet("font-size: 12px; color: #D9F3F7;")
+        up_layout.addWidget(self.upgrade_label, 1)
+        self.upgrade_button = QPushButton("دریافت مدل دقیق", self)
+        self.upgrade_button.setProperty("primary", True)
+        self.upgrade_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.upgrade_button.clicked.connect(self.accuracy_upgrade_requested.emit)
+        up_layout.addWidget(self.upgrade_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        root.addWidget(self.upgrade_banner)
+
         # Pending retry banner ------------------------------------------
         self.pending_banner = QFrame(self)
         self.pending_banner.setObjectName("bannerWarn")
@@ -278,6 +296,7 @@ class MainWindow(QMainWindow):
         root.addWidget(privacy)
 
         self._set_banner_visible(self.download_banner, False)
+        self._set_banner_visible(self.upgrade_banner, False)
         self._set_banner_visible(self.pending_banner, False)
         self._set_banner_visible(self.error_banner, False)
         self._set_banner_visible(self.feedback_label, False)
@@ -419,6 +438,25 @@ class MainWindow(QMainWindow):
             self.download_button.setEnabled(True)
         self._set_banner_visible(self.download_banner, show_download)
 
+        # Higher-accuracy upgrade / activation banner
+        upgrade_available = bool(state.get("accuracy_upgrade_available", False)) and not show_download
+        upgrade_installed = bool(state.get("accuracy_upgrade_installed", False))
+        if upgrade_available:
+            upgrade_label = state.get("accuracy_upgrade_label_fa", "دقت بالا (Large V3)")
+            upgrade_approx = state.get("accuracy_upgrade_approx_label_fa", "حدود ۲٫۹ گیگابایت")
+            if upgrade_installed:
+                self.upgrade_label.setText(
+                    f"مدل «{upgrade_label}» روی این رایانه نصب است؛ برای دقت بیشتر در گفتار سریع آن را فعال کنید."
+                )
+                self.upgrade_button.setText("فعال‌سازی دقت بالا")
+            else:
+                self.upgrade_label.setText(
+                    f"گفتار سریع را دقیق‌تر کن: مدل «{upgrade_label}» را یک‌بار دریافت کنید ({upgrade_approx})."
+                )
+                self.upgrade_button.setText("دریافت مدل دقیق")
+            self.upgrade_button.setEnabled(not state["recording"] and not state["mic_test_active"])
+        self._set_banner_visible(self.upgrade_banner, upgrade_available)
+
         # Pending retry banner
         pending = bool(state["pending_available"])
         if pending:
@@ -538,7 +576,8 @@ class MainWindow(QMainWindow):
             self._tick_timer.stop()
 
         visibility_key = (
-            show_download, downloading, downloading and not self.download_button.isVisible(),
+            show_download, upgrade_available, upgrade_installed,
+            downloading and not self.download_button.isVisible(),
             pending, privacy_error, show_feedback,
         )
         if visibility_key != self._last_visibility_key:

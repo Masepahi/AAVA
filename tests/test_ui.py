@@ -61,6 +61,11 @@ def make_state(**overrides) -> dict:
         "download_percent": 0,
         "download_bytes": 0,
         "download_approx_bytes": 1_619_000_000,
+        "accuracy_upgrade_available": False,
+        "accuracy_upgrade_installed": False,
+        "accuracy_upgrade_model": "large-v3",
+        "accuracy_upgrade_label_fa": "دقت بالا (Large V3) — دقیق‌ترین",
+        "accuracy_upgrade_approx_label_fa": "حدود ۲٫۹ گیگابایت",
         "processing_mode": "auto",
         "processing_mode_label_fa": "خودکار — CUDA (۱ GPU)",
         "engine": {
@@ -224,6 +229,34 @@ def test_main_window_download_progress_state(qtbot):
     assert win.download_button.isHidden()
     assert win.status_pill.text() == "دریافت مدل"
     assert win.status_pill.property("tone") == "processing"
+
+
+def test_main_window_accuracy_upgrade_banner_download_and_activate(qtbot):
+    # Not installed: invites a one-time download.
+    state = make_state(accuracy_upgrade_available=True, accuracy_upgrade_installed=False)
+    win, ctl = make_main(qtbot, state)
+    assert not win.upgrade_banner.isHidden()
+    assert "گفتار سریع" in win.upgrade_label.text()
+    assert "۲٫۹" in win.upgrade_label.text()
+    assert win.upgrade_button.text() == "دریافت مدل دقیق"
+    assert win.upgrade_button.isEnabled()
+    with qtbot.waitSignal(win.accuracy_upgrade_requested, timeout=1000):
+        qtbot.mouseClick(win.upgrade_button, Qt.MouseButton.LeftButton)
+
+    # Installed but user still on turbo: one-click activation.
+    win.refresh(make_state(accuracy_upgrade_available=True, accuracy_upgrade_installed=True))
+    QApplication.instance().processEvents()
+    assert "نصب است" in win.upgrade_label.text()
+    assert win.upgrade_button.text() == "فعال‌سازی دقت بالا"
+
+    # Disabled while recording; hidden when not offered (e.g. CPU mode).
+    win.refresh(make_state(accuracy_upgrade_available=True, accuracy_upgrade_installed=False,
+                           recording=True, activity="recording"))
+    QApplication.instance().processEvents()
+    assert not win.upgrade_button.isEnabled()
+    win.refresh(make_state(accuracy_upgrade_available=False))
+    QApplication.instance().processEvents()
+    assert win.upgrade_banner.isHidden()
 
 
 def test_main_window_pending_retry_banner_and_signal(qtbot):
@@ -672,6 +705,7 @@ class FakeUIController(QObject):
         self.mic_tests: list[float] = []
         self.retry_calls = 0
         self.download_calls = 0
+        self.upgrade_calls = 0
         self.refresh_calls = 0
         self.applied: list[Settings] = []
 
@@ -694,6 +728,10 @@ class FakeUIController(QObject):
 
     def start_model_download(self, model_id=None):
         self.download_calls += 1
+        return True
+
+    def start_accuracy_upgrade(self):
+        self.upgrade_calls += 1
         return True
 
     def refresh_devices(self):
@@ -745,6 +783,14 @@ def test_app_ui_wiring_with_fake_controller(qtbot, qapp):
     qapp.processEvents()
     assert "پیام جدید" in ui.main_window.feedback_label.text()
     assert not ui.main_window.download_banner.isHidden()
+
+    ctl.state = make_state(accuracy_upgrade_available=True, accuracy_upgrade_installed=False)
+    ctl.state_changed.emit()
+    qapp.processEvents()
+    assert not ui.main_window.upgrade_banner.isHidden()
+    with qtbot.waitSignal(ui.main_window.accuracy_upgrade_requested, timeout=1000):
+        qtbot.mouseClick(ui.main_window.upgrade_button, Qt.MouseButton.LeftButton)
+    assert ctl.upgrade_calls == 1
 
     ctl.show_window_requested.emit()
     qapp.processEvents()

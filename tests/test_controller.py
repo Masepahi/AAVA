@@ -187,7 +187,7 @@ def test_ptt_success_end_to_end_types_normalized_text_to_target_and_deletes_temp
 
 
 def test_hold_mode_keeps_original_overlay_text(make, qtbot):
-    h = make(settings=Settings(activation_mode="hold"))
+    h = make(settings=Settings(model="large-v3-turbo", activation_mode="hold"))
     c = h.controller
     c.ptt_pressed.emit()
     assert h.overlays[-1] == ("recording", "در حال ضبط…")
@@ -727,6 +727,96 @@ def test_model_download_failure_is_reported_and_retry_possible(make, qtbot):
     assert len(h.models.download_calls) == 2
 
 
+def test_accuracy_upgrade_downloads_large_v3_switches_model_and_preloads(make, qtbot):
+    h = make()  # default: turbo selected and installed, large-v3 not installed
+    c = h.controller
+    state = c.ui_state()
+    assert state["model"] == "large-v3-turbo"
+    assert state["accuracy_upgrade_available"] is True
+    assert state["accuracy_upgrade_installed"] is False
+    assert state["accuracy_upgrade_model"] == "large-v3"
+    h.models.download_gate.clear()
+    assert c.start_accuracy_upgrade() is True
+    assert h.models.download_started.wait(2.0)
+    state = c.ui_state()
+    assert state["downloading"] is True and state["download_model"] == "large-v3"
+    assert state["accuracy_upgrade_available"] is False
+    assert c.start_accuracy_upgrade() is False  # already downloading
+
+    h.models.download_gate.set()
+    qtbot.waitUntil(
+        lambda: c.settings.model == "large-v3" and not c.ui_state()["downloading"],
+        timeout=5000,
+    )
+    assert h.store.load().model == "large-v3"
+    assert h.models.is_installed("large-v3") is True
+    assert h.models.download_calls == ["large-v3"]
+    assert "فعال شد" in c.ui_state()["last_message"]
+    assert any("مدل دقیق فعال شد" in n[1] for n in h.notifications)
+    assert ("success", "مدل دقیق فعال شد.") in h.overlays
+    qtbot.waitUntil(
+        lambda: c.ui_state()["engine"]["state"] == "ready" and c.ui_state()["engine"]["model"] == "large-v3",
+        timeout=3000,
+    )
+    assert ("large-v3", "auto") in h.factory.load_calls
+    assert c.ui_state()["accuracy_upgrade_available"] is False
+    assert c.ui_state()["model_installed"] is True
+
+
+def test_accuracy_upgrade_activates_already_installed_large_v3_without_download(make, qtbot):
+    h = make(installed=("large-v3-turbo", "large-v3"))
+    c = h.controller
+    state = c.ui_state()
+    assert state["accuracy_upgrade_available"] is True
+    assert state["accuracy_upgrade_installed"] is True
+    assert c.start_accuracy_upgrade() is True
+    assert c.settings.model == "large-v3"
+    assert h.store.load().model == "large-v3"
+    assert h.models.download_calls == []
+    assert c.ui_state()["accuracy_upgrade_available"] is False
+    qtbot.waitUntil(lambda: c.ui_state()["engine"]["state"] == "ready", timeout=3000)
+    assert c.ui_state()["engine"]["model"] == "large-v3"
+
+
+def test_accuracy_upgrade_failure_keeps_turbo_and_offers_retry(make, qtbot):
+    h = make()
+    c = h.controller
+    h.models.download_error = ConnectionError("network down")
+    h.models.download_gate.clear()
+    assert c.start_accuracy_upgrade() is True
+    h.models.download_gate.set()
+    qtbot.waitUntil(lambda: bool(h.download_finished), timeout=5000)
+    assert h.download_finished[0][0] is False
+    assert c.settings.model == "large-v3-turbo"
+    assert h.store.load().model == "large-v3-turbo"
+    wait_idle(qtbot, h)
+    state = c.ui_state()
+    assert state["accuracy_upgrade_available"] is True
+    assert state["downloading"] is False
+    assert state["model"] == "large-v3-turbo"
+
+
+def test_accuracy_upgrade_not_offered_on_cpu_mode_or_when_already_large_v3(make, qtbot):
+    h_cpu = make(settings=Settings(processing_mode="cpu"))
+    assert h_cpu.controller.ui_state()["accuracy_upgrade_available"] is False
+
+    h_big = make(settings=Settings(model="large-v3"), installed=("large-v3",))
+    c = h_big.controller
+    assert c.ui_state()["accuracy_upgrade_available"] is False
+    assert c.start_accuracy_upgrade() is False
+    assert h_big.models.download_calls == []
+
+
+def test_accuracy_upgrade_rejected_while_recording(make, qtbot):
+    h = make()
+    c = h.controller
+    c.ptt_pressed.emit()
+    assert c.start_accuracy_upgrade() is False
+    assert h.models.download_calls == []
+    assert "ضبط" in c.ui_state()["last_message"]
+    c.ptt_cancelled.emit()
+
+
 def test_start_model_download_noop_for_installed_or_unknown_model(make, qtbot):
     h = make()
     c = h.controller
@@ -796,7 +886,7 @@ def test_start_reconciles_startup_setting_and_disables_it_if_registry_write_fail
 
 
 def test_ui_state_reports_selected_microphone_missing_and_fallback(make, qtbot):
-    h = make(settings=Settings(microphone="Windows WASAPI|Unplugged Mic"))
+    h = make(settings=Settings(model="large-v3-turbo", microphone="Windows WASAPI|Unplugged Mic"))
     c = h.controller
     c.refresh_devices()
     state = c.ui_state()

@@ -24,19 +24,27 @@ class ModelSpec:
     @property
     def approx_label_fa(self) -> str:
         gb = self.approx_bytes / (1024 ** 3)
+        digits = str.maketrans("0123456789.", "۰۱۲۳۴۵۶۷۸۹٫")
         if gb >= 1:
-            return f"حدود {gb:.1f} گیگابایت".replace(".", "٫")
-        return f"حدود {round(self.approx_bytes / (1024 ** 2))} مگابایت"
+            return f"حدود {gb:.1f} گیگابایت".translate(digits)
+        return f"حدود {round(self.approx_bytes / (1024 ** 2))} مگابایت".translate(digits)
 
 
 MODEL_SPECS: dict[str, ModelSpec] = {
+    "large-v3": ModelSpec(
+        id="large-v3",
+        repo_id="Systran/faster-whisper-large-v3",
+        label_fa="دقت بالا (Large V3) — دقیق‌ترین",
+        description_fa="بهترین دقت برای گفتار سریع و محاوره‌ای؛ کمی کندتر و نیازمند دریافت حدود ۳ گیگابایت",
+        approx_bytes=3_087_000_000,
+        preferred_on_gpu=True,
+    ),
     "large-v3-turbo": ModelSpec(
         id="large-v3-turbo",
         repo_id="mobiuslabsgmbh/faster-whisper-large-v3-turbo",
-        label_fa="توربو (Large V3 Turbo) — دقیق‌ترین",
-        description_fa="بهترین دقت فارسی؛ پیشنهاد برای رایانه دارای پردازنده گرافیکی",
+        label_fa="سریع (Large V3 Turbo) — متعادل",
+        description_fa="حدود دو برابر سریع‌تر از Large V3؛ دقت کمتر در گفتار خیلی سریع",
         approx_bytes=1_619_000_000,
-        preferred_on_gpu=True,
     ),
     "medium": ModelSpec(
         id="medium",
@@ -55,7 +63,7 @@ MODEL_SPECS: dict[str, ModelSpec] = {
     ),
 }
 
-DEFAULT_GPU_MODEL = "large-v3-turbo"
+DEFAULT_GPU_MODEL = "large-v3"
 DEFAULT_CPU_MODEL = "small"
 
 
