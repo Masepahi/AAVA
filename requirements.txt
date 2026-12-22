@@ -1,0 +1,14 @@
+# AAVA runtime dependencies (Python 3.11, Windows x64)
+PySide6-Essentials>=6.7,<7
+faster-whisper>=1.1,<2
+ctranslate2>=4.5,<5
+huggingface_hub>=0.26
+sounddevice>=0.5,<1
+numpy>=1.26,<3
+soxr>=0.5,<2
+psutil>=6,<8
+
+# Optional GPU acceleration (CUDA 12 + cuDNN 9 runtime, no CUDA toolkit needed)
+# Installed separately by installer/build scripts so CPU-only installs stay small.
+# nvidia-cublas-cu12
+# nvidia-cudnn-cu12>=9

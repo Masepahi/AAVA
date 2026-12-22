@@ -1,0 +1,55 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+ENV/
+env/
+
+# Build outputs
+build/
+dist/
+*.spec.bak
+installer/output/
+installer/*.exe
+*.log
+
+# Runtime data (never commit recordings, models or user settings)
+*.wav
+!tests/fixtures/*.wav
+*.mp3
+*.m4a
+*.ogg
+*.flac
+*.bin
+*.onnx
+*.pt
+models/
+recordings/
+pending/
+data/
+.aava/
+AAVA-data/
+*.jsonl
+*.pid
+
+# Secrets / local configuration
+.env
+.env.*
+*.pem
+*.key
+secrets/
+!.github/workflows/*.yml
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store

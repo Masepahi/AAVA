@@ -1,0 +1,8 @@
+# Optional GPU runtime for AAVA (NVIDIA CUDA 12 + cuDNN 9, ~1.6 GB download).
+# Install after requirements.txt when you have an NVIDIA GPU:
+#   pip install -r requirements-gpu.txt
+# No CUDA Toolkit installation is required; these wheels ship the DLLs.
+-r requirements.txt
+nvidia-cublas-cu12>=12.4
+nvidia-cudnn-cu12>=9
+nvidia-cuda-nvrtc-cu12>=12.4
