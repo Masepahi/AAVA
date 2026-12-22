@@ -12,8 +12,9 @@ same text to the clipboard.
 Hotkey thread            GUI thread (Qt)                    Whisper worker thread
 -------------            ---------------                    ---------------------
 WH_KEYBOARD_LL  --Qt-->  AppController  --SerialWorker-->  WhisperService
-  HookState (pure)         |    ^                             |  _ensure_engine (cache)
-  press/release/cancel     |    |                             |  WhisperEngine.transcribe
+  DoubleTapEscState        |    ^                             |  _ensure_engine (cache)
+  two taps -> PRESS        |    |                             |  WhisperEngine.transcribe
+  Esc -> RELEASE           |    |                             |
   AltGr replay             v    |                             v
                         AudioRecorder                  TranscriptionResult
                         (PortAudio InputStream)              |
@@ -35,7 +36,7 @@ only the controller mutates UI-facing state.
 | `aava/controller.py` | `AppController`: state machine for PTT, watchdog, mic test, retry, settings apply, model download, UI state snapshot |
 | `aava/settings/store.py` | Validated dataclass `Settings`, atomic JSON store (`utf-8-sig` tolerant), hardware-aware defaults |
 | `aava/settings/startup.py` | HKCU Run registration, quoting of executable paths |
-| `aava/keyboard/shortcuts.py` | Shortcut catalogue and pure `HookState` state machine (press, repeat, release, cancel, AltGr replay decision) |
+| `aava/keyboard/shortcuts.py` | Shortcut catalogue, pure `DoubleTapEscState` (default: two quick taps start, Esc stops, holds ignored) and `HookState` (optional hold mode), AltGr replay decisions |
 | `aava/keyboard/hook.py` | `WH_KEYBOARD_LL` hook on a dedicated message-loop thread; ignores injected events; physical watchdog |
 | `aava/audio/devices.py` | Input-only enumeration, WASAPI-preferred default, stable key `hostApi|name`, Persian error mapping, privacy settings launcher |
 | `aava/audio/recorder.py` | `sounddevice.InputStream` lifecycle, callback buffering, sample-rate fallback, resampling to 16 kHz, device-loss/auto-stop flags, stale-callback protection |
@@ -53,18 +54,27 @@ only the controller mutates UI-facing state.
 | `aava/single_instance.py` | QLocalServer/QLocalSocket named-pipe guard with polling drain for reliable cross-process delivery |
 | `installer/` | PyInstaller spec, Inno Setup script, version resource, build script |
 
-## Push-to-talk flow
+## Push-to-talk flow (default: double-tap shortcut, Escape to finish)
 
-1. Low-level hook callback receives `Right Alt` down. `HookState` ignores injected
-   flags, checks modifiers, starts ownership, suppresses the key event, and emits
-   `on_press` (queued to the GUI thread).
-2. Controller verifies the selected model is installed, calls `AudioRecorder.start()`,
-   captures the foreground HWND only later at release, shows the non-activating overlay.
-3. While held: auto-repeat key-downs are swallowed; any other key cancels PTT
-   (with RightAlt+letter non-modifier combinations replayed as AltGr so layout
-   characters still work); releasing the trigger emits `on_release`.
-4. On release: stream is stopped and closed outside the audio callback; mono float
-   audio is resampled to 16 kHz; a temp WAV is written; a job is submitted.
+1. Low-level hook callback receives the trigger key (default Right Alt).
+   `DoubleTapEscState` ignores injected flags, swallows trigger key-down/up
+   pairs and never lets a hold or single tap start recording. Auto-repeat is
+   swallowed; holding longer than `MAX_TAP_HOLD_SECONDS` disqualifies the tap.
+2. After a short first tap the state remembers `pending_since`. A second trigger
+   press within `DOUBLE_TAP_INTERVAL_SECONDS` (0.45 s) emits `on_press` once and
+   sets `active=True`. The controller verifies the model, starts the recorder,
+   and shows the non-activating overlay "در حال ضبط… — برای پایان Esc بزنید".
+3. While recording, extra trigger presses and auto-repeat are swallowed and can
+   never restart or cancel the recording. Ordinary keys pass through. Escape
+   key-down is swallowed and emits `on_release`; its repeats/key-up are swallowed
+   until Escape is released. A physical-state poll clears lost key-ups so our
+   swallowed keys or Escape cannot get stuck; it never stops an active recording
+   because the trigger is up (this was the hold-mode watchdog failure path).
+4. Controller ends recording: the stream is stopped and closed outside the audio
+   callback; mono float audio is resampled to 16 kHz; a temp WAV is written; the
+   foreground HWND is captured at this moment; a job is submitted. The controller
+   calls `hook.interaction_finished()` so rejected starts, auto-stop or errors
+   leave the state machine ready for the next double tap without extra Escape.
 5. Worker: ensures the model (loading once and caching), gates silence, splits long
    recordings at low-energy pauses without dropping samples, transcribes each chunk
    with `language="fa", task="transcribe", beam_size=5, temperature=0.0`, joins and
@@ -73,6 +83,15 @@ only the controller mutates UI-facing state.
    `pending/`; on empty text deletes temp WAV; on success calls `inject_text()` which
    copies to clipboard and sends Unicode input to the foreground HWND captured at
    release, then deletes the audio. Results are queued to the controller for UI/tray.
+
+The legacy hold-to-talk interaction is still available as the optional
+`activation_mode="hold"` setting. It uses `HookState`: press starts, release
+stops, another key cancels and AltGr combinations are replayed. Its old
+`GetAsyncKeyState` force-release watchdog was removed after real-machine logs
+showed that Right Alt can read as physically up while held, causing a repeated
+start/force-release loop. The low-level key-up event is authoritative; a truly
+lost key-up is bounded by the 10-minute recording limit. The default
+`activation_mode="double_tap_esc"` does not depend on trigger key-up at all.
 
 ## Why these transcription settings?
 
@@ -124,5 +143,5 @@ PyInstaller builds an onedir distribution (`AAVA.exe` + `_internal/`) with Pytho
 PySide6 Essentials, Faster-Whisper/CTranslate2, ONNX Runtime (VAD), PyAV, portaudio,
 Vazirmatn fonts, and NVIDIA CUDA 12/cuDNN 9 DLLs under `_internal/nvidia/`. The
 speech model is intentionally excluded. Inno Setup wraps the directory into
-`AAVA-Setup-1.0.0.exe` with Start Menu/optional desktop shortcut, optional HKCU Run
+`AAVA-Setup-1.1.0.exe` with Start Menu/optional desktop shortcut, optional HKCU Run
 registration, and a standard uninstaller that leaves user data untouched.

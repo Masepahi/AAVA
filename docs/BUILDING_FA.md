@@ -40,7 +40,7 @@ $env:PYTHONUTF8 = '1'
 - تست‌های UI با `QT_QPA_PLATFORM=offscreen` در `tests/conftest.py` اجرا می‌شوند و پنجره واقعی باز نمی‌کنند.
 - تست‌های `integration` در صورت وجود مدل در `%LOCALAPPDATA%\AAVA\models\large-v3-turbo` (یا مسیر `AAVA_TEST_MODEL_DIR`) اجرا می‌شوند؛ در غیر این صورت خودکار skip می‌شوند.
 - تست‌های `live` فقط با `AAVA_LIVE_TESTS=1` اجرا می‌شوند.
-- مجموع تست‌ها در زمان تحویل: **۲۳۶ تست** (جزئیات در `docs/TEST_RESULTS.md`).
+- مجموع تست‌ها در زمان تحویل نسخه ۱٫۱٫۰: **۲۷۸ تست** (جزئیات در `docs/TEST_RESULTS.md`).
 
 ### تست‌های زنده (دسکتاپ واقعی)
 
@@ -84,7 +84,7 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 powershell -ExecutionPolicy Bypass -File installer\build.ps1 -SkipTests -SkipInstaller
 ```
 
-خروجی نصب‌کننده: `installer\output\AAVA-Setup-1.0.0.exe`.
+خروجی نصب‌کننده: `installer\output\AAVA-Setup-1.1.0.exe`.
 
 نصب‌کننده شامل مدل گفتار **نیست**. مدل در نخستین اجرا از Hugging Face دریافت می‌شود. فایل‌های `dist\`, `build\` و `installer\output\` در `.gitignore` هستند و در Git ثبت نمی‌شوند.
 
@@ -121,7 +121,7 @@ New-Item -ItemType Junction -Path "$d\models" -Target "$env:LOCALAPPDATA\AAVA\mo
 |---|---|
 | `dist\AAVA\AAVA.exe` | اجرایی پنجره‌ای (بدون کنسول) |
 | `dist\AAVA\_internal\` | مفسر Python، کتابخانه‌ها، PySide6، CUDA/cuDNN، قلم‌ها، آیکون‌ها |
-| `installer\output\AAVA-Setup-1.0.0.exe` | نصب‌کننده ویندوز (تولیدشده) |
+| `installer\output\AAVA-Setup-1.1.0.exe` | نصب‌کننده ویندوز (تولیدشده) |
 | `build\` | فایل‌های میانی PyInstaller (قابل حذف) |
 
 ## ۷. عیب‌یابی ساخت

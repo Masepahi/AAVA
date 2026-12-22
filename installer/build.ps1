@@ -18,6 +18,10 @@ if (-not $SkipTests) {
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed; build aborted.' }
 }
 
+Write-Host '== Reading version =='
+$version = (& $py -c "import sys; sys.path.insert(0, '.'); import aava; print(aava.__version__)").Trim()
+if (-not $version) { throw 'Could not read aava.__version__' }
+
 Write-Host '== Generating icons =='
 & $py scripts\generate_icon.py
 if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed.' }
@@ -43,5 +47,5 @@ if (-not $SkipInstaller) {
     Write-Host '== Building installer with Inno Setup =='
     & $iscc 'installer\AAVA.iss'
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup build failed.' }
-    Write-Host "Installer: $root\installer\output\AAVA-Setup-1.0.0.exe"
+    Write-Host "Installer: $root\installer\output\AAVA-Setup-$version.exe"
 }
