@@ -35,7 +35,7 @@ MODEL_SPECS: dict[str, ModelSpec] = {
         id="large-v3",
         repo_id="Systran/faster-whisper-large-v3",
         label_fa="دقت بالا (Large V3) — دقیق‌ترین",
-        description_fa="بهترین دقت برای گفتار سریع و محاوره‌ای؛ کمی کندتر و نیازمند دریافت حدود ۳ گیگابایت",
+        description_fa="بهترین دقت برای گفتار سریع و محاوره‌ای",
         approx_bytes=3_087_000_000,
         preferred_on_gpu=True,
     ),

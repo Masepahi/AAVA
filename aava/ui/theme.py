@@ -255,6 +255,18 @@ QPushButton[flat="true"]:hover {{
     color: {TEXT};
     background-color: #142035;
 }}
+QLineEdit {{
+    background-color: #0E1829;
+    border: 1px solid #283B5A;
+    border-radius: 10px;
+    padding: 8px 12px;
+    color: {TEXT};
+    selection-background-color: #1C3A5C;
+    selection-color: #FFFFFF;
+    min-height: 21px;
+}}
+QLineEdit:hover {{ border-color: #3A557F; }}
+QLineEdit:focus {{ border-color: {ACCENT}; }}
 QComboBox {{
     background-color: #0E1829;
     border: 1px solid #283B5A;

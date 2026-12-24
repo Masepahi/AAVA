@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
 
-from ..keyboard.shortcuts import ACTIVATION_MODES, DEFAULT_ACTIVATION_MODE
+from ..keyboard.shortcuts import ACTIVATION_MODES, ACTIVATION_HOLD
 from ..transcription.models import DEFAULT_GPU_MODEL, MODEL_SPECS
 
 logger = logging.getLogger("aava.settings")
@@ -17,17 +17,22 @@ logger = logging.getLogger("aava.settings")
 VALID_MODES = ("auto", "cuda", "cpu")
 VALID_SHORTCUTS = ("right_alt", "right_ctrl", "f8", "f9", "f10", "ctrl_space")
 VALID_ACTIVATION_MODES = ACTIVATION_MODES
+DEFAULT_ACTIVATION_MODE = ACTIVATION_HOLD
+SETTINGS_REVISION = 2  # 2: hold-to-talk is the default again (one-time migration)
 MAX_MICROPHONE_KEY_LEN = 512
+MAX_HOTWORDS_LEN = 500
 
 
 @dataclass
 class Settings:
     shortcut: str = "right_alt"
-    activation_mode: str = DEFAULT_ACTIVATION_MODE  # double_tap_esc | hold
+    activation_mode: str = DEFAULT_ACTIVATION_MODE  # hold | double_tap_esc
     microphone: str | None = None       # device key; None = system default
     run_at_startup: bool = False
     processing_mode: str = "auto"       # auto | cuda | cpu
     model: str = DEFAULT_GPU_MODEL
+    hotwords: str = ""                  # optional user vocabulary passed to Whisper
+    settings_revision: int = SETTINGS_REVISION
 
     def validated(self) -> "Settings":
         shortcut = self.shortcut if self.shortcut in VALID_SHORTCUTS else "right_alt"
@@ -39,6 +44,8 @@ class Settings:
         mic = self.microphone
         if not isinstance(mic, str) or not mic.strip() or len(mic) > MAX_MICROPHONE_KEY_LEN:
             mic = None
+        hotwords = self.hotwords if isinstance(self.hotwords, str) else ""
+        hotwords = " ".join(hotwords.split())[:MAX_HOTWORDS_LEN]
         return Settings(
             shortcut=shortcut,
             activation_mode=activation_mode,
@@ -46,6 +53,8 @@ class Settings:
             run_at_startup=self.run_at_startup if isinstance(self.run_at_startup, bool) else False,
             processing_mode=mode,
             model=model,
+            hotwords=hotwords,
+            settings_revision=SETTINGS_REVISION,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -79,6 +88,16 @@ class SettingsStore:
             known = {f.name for f in fields(Settings)}
             filtered = {k: v for k, v in data.items() if k in known}
             raw_merged = {**asdict(self.defaults), **filtered}
+            # One-time migration for users coming from 1.0-1.2: restore the
+            # requested hold-to-talk interaction regardless of the stored
+            # double-tap default from 1.1/1.2.
+            try:
+                stored_revision = int(data.get("settings_revision", 1))
+            except (TypeError, ValueError):
+                stored_revision = 1
+            if stored_revision < SETTINGS_REVISION:
+                raw_merged["activation_mode"] = ACTIVATION_HOLD
+                raw_merged["settings_revision"] = SETTINGS_REVISION
             # Invalid enum values fall back to the hardware-aware store defaults.
             if raw_merged.get("model") not in MODEL_SPECS:
                 raw_merged["model"] = self.defaults.model

@@ -54,44 +54,41 @@ only the controller mutates UI-facing state.
 | `aava/single_instance.py` | QLocalServer/QLocalSocket named-pipe guard with polling drain for reliable cross-process delivery |
 | `installer/` | PyInstaller spec, Inno Setup script, version resource, build script |
 
-## Push-to-talk flow (default: double-tap shortcut, Escape to finish)
+## Push-to-talk flow (default: hold the shortcut, release to finish)
 
 1. Low-level hook callback receives the trigger key (default Right Alt).
-   `DoubleTapEscState` ignores injected flags, swallows trigger key-down/up
-   pairs and never lets a hold or single tap start recording. Auto-repeat is
-   swallowed; holding longer than `MAX_TAP_HOLD_SECONDS` disqualifies the tap.
-2. After a short first tap the state remembers `pending_since`. A second trigger
-   press within `DOUBLE_TAP_INTERVAL_SECONDS` (0.45 s) emits `on_press` once and
-   sets `active=True`. The controller verifies the model, starts the recorder,
-   and shows the non-activating overlay "در حال ضبط… — برای پایان Esc بزنید".
-3. While recording, extra trigger presses and auto-repeat are swallowed and can
-   never restart or cancel the recording. Ordinary keys pass through. Escape
-   key-down is swallowed and emits `on_release`; its repeats/key-up are swallowed
-   until Escape is released. A physical-state poll clears lost key-ups so our
-   swallowed keys or Escape cannot get stuck; it never stops an active recording
-   because the trigger is up (this was the hold-mode watchdog failure path).
-4. Controller ends recording: the stream is stopped and closed outside the audio
-   callback; mono float audio is resampled to 16 kHz; a temp WAV is written; the
-   foreground HWND is captured at this moment; a job is submitted. The controller
-   calls `hook.interaction_finished()` so rejected starts, auto-stop or errors
-   leave the state machine ready for the next double tap without extra Escape.
-5. Worker: ensures the model (loading once and caching), gates silence, splits long
-   recordings at low-energy pauses without dropping samples, transcribes each chunk
-   with `language="fa", task="transcribe", beam_size=5, temperature=0.0`, joins and
-   normalizes text.
+   `HookState` (activation_mode="hold") swallows trigger key-down, auto-repeat
+   and key-up pairs and emits `on_press` once. The hook runs on its dedicated
+   message-loop thread and never depends on window focus, so it works when the
+   window is minimized, hidden to the tray, or the target app is foreground.
+2. The controller verifies the model, starts the recorder, and shows the
+   non-activating overlay "در حال ضبط…".
+3. While held, auto-repeat and duplicate presses are swallowed and never restart
+   the recording. Another key pressed during the hold cancels recording; for
+   Right Alt the original AltGr combination is replayed to the foreground app.
+   There is deliberately no `GetAsyncKeyState` physical-state watchdog: real
+   logs showed Right Alt can read as physically up while held, which caused the
+   old forced-release/restart loop. Key-up is authoritative and the recording
+   is bounded by a 10-minute limit.
+4. Controller ends recording on trigger key-up: the stream is stopped and
+   closed outside the audio callback; mono float audio is resampled to 16 kHz;
+   a temp WAV is written; the foreground HWND is captured at this moment; a job
+   is submitted. The controller calls `hook.interaction_finished()` so rejected
+   starts, auto-stop or errors leave the state machine ready for the next hold.
+5. Worker: ensures the model (loading once and caching), gates silence, splits
+   long recordings at low-energy pauses without dropping samples, transcribes
+   each chunk with `language="fa", task="transcribe", beam_size=5,
+   temperature=0.0` (plus optional user `hotwords`), joins and normalizes text
+   (including context-aware «قهوه» correction).
 6. Worker finalization (still off the GUI thread): on failure moves temp WAV to
-   `pending/`; on empty text deletes temp WAV; on success calls `inject_text()` which
-   copies to clipboard and sends Unicode input to the foreground HWND captured at
-   release, then deletes the audio. Results are queued to the controller for UI/tray.
+   `pending/`; on empty text deletes temp WAV; on success calls `inject_text()`
+   which copies to clipboard and sends Unicode input to the foreground HWND
+   captured at release, then deletes the audio. Results are queued to the
+   controller for UI/tray.
 
-The legacy hold-to-talk interaction is still available as the optional
-`activation_mode="hold"` setting. It uses `HookState`: press starts, release
-stops, another key cancels and AltGr combinations are replayed. Its old
-`GetAsyncKeyState` force-release watchdog was removed after real-machine logs
-showed that Right Alt can read as physically up while held, causing a repeated
-start/force-release loop. The low-level key-up event is authoritative; a truly
-lost key-up is bounded by the 10-minute recording limit. The default
-`activation_mode="double_tap_esc"` does not depend on trigger key-up at all.
+The optional `activation_mode="double_tap_esc"` interaction uses
+`DoubleTapEscState`: two quick trigger taps start recording and Escape finishes
+it; holding the trigger does nothing, so it never depends on trigger key-up.
 
 ## Why these transcription settings?
 
@@ -151,5 +148,5 @@ PyInstaller builds an onedir distribution (`AAVA.exe` + `_internal/`) with Pytho
 PySide6 Essentials, Faster-Whisper/CTranslate2, ONNX Runtime (VAD), PyAV, portaudio,
 Vazirmatn fonts, and NVIDIA CUDA 12/cuDNN 9 DLLs under `_internal/nvidia/`. The
 speech model is intentionally excluded. Inno Setup wraps the directory into
-`AAVA-Setup-1.2.0.exe` with Start Menu/optional desktop shortcut, optional HKCU Run
+`AAVA-Setup-1.3.0.exe` with Start Menu/optional desktop shortcut, optional HKCU Run
 registration, and a standard uninstaller that leaves user data untouched.

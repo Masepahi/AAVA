@@ -17,7 +17,7 @@ from .theme import fa_digits
 
 def _build_steps(state: dict) -> list[tuple[str, str]]:
     shortcut = state.get("shortcut_label_fa") or "Alt راست"
-    if state.get("activation_mode") == "hold":
+    if state.get("activation_mode", "hold") != "double_tap_esc":
         return [
             ("۱", f"کلید «{shortcut}» را نگه دارید و فارسی صحبت کنید."),
             ("۲", "کلید را رها کنید؛ متن به‌صورت خودکار در برنامه فعال تایپ و در کلیپ‌بورد کپی می‌شود."),

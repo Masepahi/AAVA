@@ -41,7 +41,7 @@ $env:PYTHONUTF8 = '1'
 - تست‌های `integration` در صورت وجود مدل در `%LOCALAPPDATA%\AAVA\models\large-v3-turbo` (یا مسیر `AAVA_TEST_MODEL_DIR`) اجرا می‌شوند؛ در غیر این صورت خودکار skip می‌شوند.
 - تست مقایسه گفتار سریع (`tests/test_fast_speech.py`) به‌صورت پیش‌فرض skip است و با `AAVA_TEST_FAST_SPEECH=1` و وجود مدل `large-v3` اجرا می‌شود. برای اجرای بدون رقابت با GPU مشغول: `AAVA_TEST_FAST_FORCE_CPU=1`.
 - تست‌های `live` فقط با `AAVA_LIVE_TESTS=1` اجرا می‌شوند.
-- مجموع تست‌ها در زمان تحویل نسخه ۱٫۲٫۰: **۲۸۸ تست** (شامل ۱ تست اختیاری گفتار سریع؛ جزئیات در `docs/TEST_RESULTS.md`).
+- مجموع تست‌ها در زمان تحویل نسخه ۱٫۳٫۰: **۳۱۰ تست** (شامل ۱ تست اختیاری گفتار سریع؛ جزئیات در `docs/TEST_RESULTS.md`).
 
 ### تست‌های زنده (دسکتاپ واقعی)
 
@@ -85,7 +85,7 @@ powershell -ExecutionPolicy Bypass -File installer\build.ps1
 powershell -ExecutionPolicy Bypass -File installer\build.ps1 -SkipTests -SkipInstaller
 ```
 
-خروجی نصب‌کننده: `installer\output\AAVA-Setup-1.2.0.exe`.
+خروجی نصب‌کننده: `installer\output\AAVA-Setup-1.3.0.exe`.
 
 نصب‌کننده شامل مدل گفتار **نیست**. مدل در نخستین اجرا از Hugging Face دریافت می‌شود. فایل‌های `dist\`, `build\` و `installer\output\` در `.gitignore` هستند و در Git ثبت نمی‌شوند.
 
@@ -108,7 +108,7 @@ $d = "$env:TEMP\aava-frozen-check"
 New-Item -ItemType Directory -Force $d | Out-Null
 New-Item -ItemType Junction -Path "$d\models" -Target "$env:LOCALAPPDATA\AAVA\models"
 @'
-{"shortcut":"right_alt","activation_mode":"double_tap_esc","microphone":null,"run_at_startup":false,"processing_mode":"auto","model":"large-v3"}
+{"shortcut":"right_alt","activation_mode":"hold","microphone":null,"run_at_startup":false,"processing_mode":"auto","model":"large-v3","hotwords":"","settings_revision":2}
 '@ | Set-Content -Path "$d\settings.json" -Encoding UTF8
 .\dist\AAVA\AAVA.exe --data-dir $d --hidden
 # چند ثانیه صبر کنید، سپس در $d\logs\aava.log رویداد whisper_model_ready با device=cuda را ببینید
@@ -122,7 +122,7 @@ New-Item -ItemType Junction -Path "$d\models" -Target "$env:LOCALAPPDATA\AAVA\mo
 |---|---|
 | `dist\AAVA\AAVA.exe` | اجرایی پنجره‌ای (بدون کنسول) |
 | `dist\AAVA\_internal\` | مفسر Python، کتابخانه‌ها، PySide6، CUDA/cuDNN، قلم‌ها، آیکون‌ها |
-| `installer\output\AAVA-Setup-1.2.0.exe` | نصب‌کننده ویندوز (تولیدشده) |
+| `installer\output\AAVA-Setup-1.3.0.exe` | نصب‌کننده ویندوز (تولیدشده) |
 | `build\` | فایل‌های میانی PyInstaller (قابل حذف) |
 
 ## ۷. عیب‌یابی ساخت

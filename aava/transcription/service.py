@@ -78,21 +78,25 @@ class WhisperService:
         model: str = "large-v3-turbo",
         on_event: Callable[[dict[str, Any]], None] | None = None,
         engine_factory: Callable[[Any, str, str], WhisperEngine] | None = None,
+        hotwords: str = "",
     ):
         self._models = models
         self._lock = threading.RLock()
         self._mode = mode if mode in ("auto", "cuda", "cpu") else "auto"
         self._model = model
+        self._hotwords = hotwords or ""
         self._engine = None
         self._on_event = on_event
         self._engine_factory = engine_factory or (lambda path, model_id, mode_: WhisperEngine(path, model_id, mode_))
         self._worker = SerialWorker("aava-whisper")
 
     # ---- configuration ------------------------------------------------
-    def configure(self, mode: str, model: str) -> None:
+    def configure(self, mode: str, model: str, hotwords: str | None = None) -> None:
         with self._lock:
             self._mode = mode if mode in ("auto", "cuda", "cpu") else "auto"
             self._model = model
+            if hotwords is not None:
+                self._hotwords = hotwords or ""
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -124,8 +128,10 @@ class WhisperService:
         for _ in range(3):
             with self._lock:
                 mode, model = self._mode, self._model
+                hotwords = self._hotwords
                 engine = self._engine
             if engine is not None and engine.loaded and engine.mode == mode and engine.model_id == model:
+                engine.hotwords = hotwords
                 return engine
 
             if not self._models.is_installed(model):
@@ -147,6 +153,7 @@ class WhisperService:
             self._notify("engine_loading", model=model, requested_mode=mode)
             try:
                 new_engine = self._engine_factory(self._models.model_dir(model), model, mode)
+                new_engine.hotwords = hotwords
                 new_engine.load()
             except Exception as exc:
                 if isinstance(exc, TranscriptionError):

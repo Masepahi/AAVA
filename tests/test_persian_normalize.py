@@ -181,3 +181,30 @@ def test_has_persian_helper():
     assert has_persian("hello سلام")
     assert not has_persian("hello 123")
     assert not has_persian("")
+
+
+@pytest.mark.parametrize(
+    "source,expected",
+    [
+        ("یه قوه تلخ لطفاً", "یه قهوه تلخ لطفاً"),
+        ("یه قوه بگیرم", "یه قهوه بگیرم"),
+        ("قوه ترکیبی بخورم", "قهوه ترکیبی بخورم"),
+        ("فنجان قوه", "فنجان قهوه"),
+        ("کافه قوه", "کافه قهوه"),
+        ("قوه می‌خورم", "قهوه می‌خورم"),
+        ("قوه می خورم", "قهوه می‌خورم"),
+        ("قحوه تلخ", "قهوه تلخ"),
+        ("غهوه", "قهوه"),
+        ("قهوه", "قهوه"),
+    ],
+)
+def test_coffee_context_correction(source, expected):
+    assert normalize_persian_text(source) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["قوه عاقله", "قوه قضائیه", "قوه مجریه", "کوه بلند", "کوه‌ها", "قوهٔ عاقله"],
+)
+def test_coffee_correction_does_not_touch_legitimate_words(text):
+    assert normalize_persian_text(text) == text

@@ -522,6 +522,21 @@ def test_engine_resamples_non_16k_input(monkeypatch, tmp_path):
     assert calls["transcribe"][0]["audio_len"] == pytest.approx(16000, abs=2)
 
 
+def test_engine_passes_configured_hotwords_and_omits_blank(monkeypatch, tmp_path):
+    folder = make_model_dir(tmp_path)
+    calls = install_fake_whisper(monkeypatch, texts=["سلام"])
+    eng = WhisperEngine(folder, "large-v3", "cpu", hotwords="  قهوه   کافه، چای ")
+    eng.load()
+    result = eng.transcribe(tone(0.5))
+    assert result.text == "سلام"
+    assert calls["transcribe"][0]["hotwords"] == "قهوه کافه، چای"
+
+    calls["transcribe"].clear()
+    eng.hotwords = "   "
+    eng.transcribe(tone(0.5))
+    assert "hotwords" not in calls["transcribe"][0]
+
+
 def test_engine_unload_releases_model():
     # Basic state check without a model load; real unload is exercised in integration tests.
     eng = WhisperEngine(Path("/nonexistent"), "small", "cpu")
@@ -653,6 +668,31 @@ def test_service_reconfigure_reloads_engine_and_emits_fallback_event():
         assert ready_events[-1]["model"] == "large-v3-turbo"
         ready_events2 = [e for e in events if e["type"] == "engine_loading"]
         assert len(ready_events2) == 2
+    finally:
+        service.shutdown()
+
+
+def test_service_hotwords_update_is_applied_without_reloading_engine():
+    models = FakeModelManager(("small",))
+    factory = EngineFactory()
+    events = []
+    service = WhisperService(
+        models, "cpu", "small", on_event=events.append, engine_factory=factory, hotwords="قهوه"
+    )
+    try:
+        ok, _ = run_transcription(service, tone(0.5))
+        assert ok
+        instance = factory.instances[0]
+        assert instance.hotwords == "قهوه"
+        service.configure("cpu", "small", "قهوه، کافه")
+        ok, _ = run_transcription(service, tone(0.5))
+        assert ok
+        assert factory.load_calls == [("small", "cpu")]  # no model reload
+        assert instance.transcribe_calls == 2
+        assert instance.hotwords == "قهوه، کافه"
+        service.configure("cpu", "small", "")
+        ok, _ = run_transcription(service, tone(0.5))
+        assert ok and instance.hotwords == ""
     finally:
         service.shutdown()
 

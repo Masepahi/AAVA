@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -39,8 +40,8 @@ MODE_OPTIONS = [
     ("cpu", "پردازنده مرکزی (CPU)"),
 ]
 ACTIVATION_OPTIONS = [
-    (ACTIVATION_DOUBLE_TAP_ESC, ACTIVATION_LABELS_FA[ACTIVATION_DOUBLE_TAP_ESC]),
     (ACTIVATION_HOLD, ACTIVATION_LABELS_FA[ACTIVATION_HOLD]),
+    (ACTIVATION_DOUBLE_TAP_ESC, ACTIVATION_LABELS_FA[ACTIVATION_DOUBLE_TAP_ESC]),
 ]
 
 
@@ -68,7 +69,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("تنظیمات آوا")
         self.setWindowIcon(app_icon("idle"))
         self.setModal(True)
-        self.resize(540, 800)
+        self.resize(600, 820)
         self.setMinimumWidth(500)
         self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self._build_ui()
@@ -82,15 +83,15 @@ class SettingsDialog(QDialog):
             screen = self.screen() or QApplication.primaryScreen()
             if screen is not None:
                 area = screen.availableGeometry()
-                width = min(540, max(480, area.width() - 40))
-                height = min(820, max(480, area.height() - 56))
+                width = min(600, max(480, area.width() - 40))
+                height = min(860, max(480, area.height() - 24))
                 self.resize(width, height)
 
     # ------------------------------------------------------------------
     def _build_ui(self) -> None:
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(24, 20, 24, 18)
-        outer.setSpacing(10)
+        outer.setContentsMargins(24, 16, 24, 12)
+        outer.setSpacing(8)
 
         title = QLabel("تنظیمات", self)
         title.setStyleSheet("font-size: 21px; font-weight: 700; color: #EAF2FC;")
@@ -181,7 +182,17 @@ class SettingsDialog(QDialog):
         self.model_path.setWordWrap(True)
         self.model_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         form.addWidget(self.model_path)
-        form.addSpacing(6)
+        form.addSpacing(4)
+
+        # ---- Custom vocabulary / hotwords -----------------------------
+        form.addWidget(self._label("واژه‌های خاص (اختیاری)"))
+        self.hotwords_edit = QLineEdit(self)
+        self.hotwords_edit.setMaxLength(500)
+        self.hotwords_edit.setClearButtonEnabled(True)
+        self.hotwords_edit.setPlaceholderText("مثلاً: قهوه، کافه، نام شما")
+        form.addWidget(self.hotwords_edit)
+        form.addWidget(self._hint("کلمات خاص را با ویرگول جدا کنید؛ هنگام تبدیل گفتار تقویت می‌شوند."))
+        form.addSpacing(4)
 
         # ---- Startup ---------------------------------------------------
         self.startup_check = QCheckBox("اجرای خودکار آوا با شروع ویندوز", self)
@@ -197,9 +208,8 @@ class SettingsDialog(QDialog):
         form.addWidget(divider)
 
         privacy = self._hint(
-            "حریم خصوصی: صدا فقط روی همین رایانه پردازش می‌شود. هیچ صدایی آپلود نمی‌شود و "
-            "آوا هیچ داده تحلیلی یا آماری ارسال نمی‌کند. تنها درخواست اینترنتی، دریافت مدل "
-            "گفتار است که فقط با تأیید شما آغاز می‌شود."
+            "حریم خصوصی: صدا و متن فقط روی همین رایانه پردازش می‌شوند؛ هیچ صدایی آپلود نمی‌شود "
+            "و تنها درخواست اینترنتی، دریافت مدل با تأیید شماست."
         )
         form.addWidget(privacy)
         form.addStretch(1)
@@ -257,6 +267,7 @@ class SettingsDialog(QDialog):
         self.mode_combo.setCurrentIndex(max(0, idx))
         idx = self.model_combo.findData(self._settings.model)
         self.model_combo.setCurrentIndex(max(0, idx))
+        self.hotwords_edit.setText(self._settings.hotwords)
         self.startup_check.setChecked(bool(self._settings.run_at_startup))
 
     def _populate_microphones(self, devices: list[DeviceInfo], selected_key: str | None) -> None:
@@ -295,18 +306,17 @@ class SettingsDialog(QDialog):
         sid = self.shortcut_combo.currentData() or "right_alt"
         spec = SHORTCUTS.get(sid)
         act_mode = getattr(self, "activation_combo", None)
-        activation = (act_mode.currentData() if act_mode is not None else None) or ACTIVATION_DOUBLE_TAP_ESC
+        activation = (act_mode.currentData() if act_mode is not None else None) or ACTIVATION_HOLD
         if spec:
-            prefix = "کلید پیش‌فرض. " if sid == "right_alt" else ""
             if activation == ACTIVATION_DOUBLE_TAP_ESC:
-                how = "دو بار زدن سریع = شروع ضبط، Esc = پایان. نگه‌داشتن کلید به‌تنهایی ضبط را شروع نمی‌کند."
+                how = "دو بار زدن سریع = شروع، Esc = پایان؛ نگه‌داشتن کلید به‌تنهایی شروع نمی‌کند."
             else:
-                how = "برای صحبت کلید را نگه دارید و پس از پایان، رها کنید."
+                how = "برای صحبت نگه دارید و پس از پایان رها کنید."
             if sid == "right_alt":
-                extra = "در صورت تداخل Alt راست با AltGr، «Ctrl راست» یا یک کلید F را انتخاب کنید."
+                extra = "اگر Alt راست با AltGr تداخل داشت، Ctrl راست یا یک کلید F را انتخاب کنید."
             else:
                 extra = spec.hint_fa + "."
-            self.shortcut_hint.setText(prefix + how + " " + extra)
+            self.shortcut_hint.setText(how + " " + extra)
 
         selected_mic = self.mic_combo.currentData()
         if not self._devices:
@@ -341,7 +351,7 @@ class SettingsDialog(QDialog):
         model_id = self.model_combo.currentData() or self._settings.model
         spec = MODEL_SPECS.get(model_id)
         if spec is not None:
-            self.model_hint.setText(f"{spec.description_fa} · حجم دانلود {spec.approx_label_fa}.")
+            self.model_hint.setText(f"{spec.description_fa} · دانلود {spec.approx_label_fa}")
             installed = self._models.is_installed(model_id)
             if self._downloading:
                 self.model_status.setText(
@@ -369,6 +379,7 @@ class SettingsDialog(QDialog):
             run_at_startup=self.startup_check.isChecked(),
             processing_mode=self.mode_combo.currentData() or "auto",
             model=self.model_combo.currentData() or self._settings.model,
+            hotwords=self.hotwords_edit.text().strip(),
         ).validated()
 
     def _on_save(self) -> None:

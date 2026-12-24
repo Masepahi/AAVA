@@ -147,6 +147,7 @@ class AppController(QObject):
             model=self.settings.model,
             on_event=self.engine_event.emit,
             engine_factory=engine_factory,
+            hotwords=self.settings.hotwords,
         )
 
         self._devices: list[DeviceInfo] = []
@@ -492,6 +493,7 @@ class AppController(QObject):
             "accuracy_upgrade_model": ACCURACY_UPGRADE_MODEL,
             "accuracy_upgrade_label_fa": upgrade_spec.label_fa,
             "accuracy_upgrade_approx_label_fa": upgrade_spec.approx_label_fa,
+            "hotwords": s.hotwords,
             "processing_mode": s.processing_mode,
             "processing_mode_label_fa": self._mode_label(),
             "engine": _clone_engine_state(self._engine_state),
@@ -1301,8 +1303,12 @@ class AppController(QObject):
         self.settings = saved
         if (saved.shortcut != old.shortcut or saved.activation_mode != old.activation_mode) and self.hook is not None:
             self.hook.update_shortcut(saved.shortcut, saved.activation_mode)
-        if saved.processing_mode != old.processing_mode or saved.model != old.model:
-            self.service.configure(saved.processing_mode, saved.model)
+        engine_config_changed = (
+            saved.processing_mode != old.processing_mode or saved.model != old.model
+        )
+        if engine_config_changed or saved.hotwords != old.hotwords:
+            self.service.configure(saved.processing_mode, saved.model, saved.hotwords)
+        if engine_config_changed:
             self._engine_state = self._initial_engine_state()
             if self.models.is_installed(saved.model):
                 QTimer.singleShot(0, self._preload_model)

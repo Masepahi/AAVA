@@ -38,11 +38,10 @@ def make_state(**overrides) -> dict:
         "shortcut_id": "right_alt",
         "shortcut_label_fa": "Alt راست",
         "shortcut_hint_fa": "کلید پیشنهادی؛ در برخی برنامه‌ها با AltGr تداخل دارد",
-        "activation_mode": "double_tap_esc",
-        "activation_mode_label_fa": "دو بار زدن میانبر برای شروع، Esc برای پایان",
+        "activation_mode": "hold",
+        "activation_mode_label_fa": "نگه‌داشتن میانبر تا پایان صحبت (Push-to-Talk) — پیشنهادی",
         "activation_instruction_fa": (
-            "دو بار سریع «Alt راست» را بزنید، فارسی بگویید و برای پایان Esc را بزنید؛ "
-            "متن به‌صورت خودکار تایپ می‌شود."
+            "«Alt راست» را نگه دارید، فارسی بگویید و رها کنید؛ متن به‌صورت خودکار تایپ می‌شود."
         ),
         "microphone_setting": None,
         "mic_label": "Fake Microphone",
@@ -159,9 +158,9 @@ def test_main_window_default_state_is_compact_persian_and_rtl(qtbot, qapp):
     assert win.layoutDirection() == Qt.LayoutDirection.RightToLeft
     assert win.windowTitle().startswith("آوا")
     assert win.keycap.text() == "Alt راست"
-    assert win.mode_label.text() == "دو بار بزنید + Esc"
-    assert "دو بار" in win.shortcut_help.text() and "Esc" in win.shortcut_help.text()
-    assert "نگه‌داشتن کلید به‌تنهایی" in win.shortcut_hint.text()
+    assert win.mode_label.text() == "نگه دارید"
+    assert "نگه دارید" in win.shortcut_help.text() and "رها کنید" in win.shortcut_help.text()
+    assert "به‌تنهایی" not in win.shortcut_hint.text()
     assert win.status_pill.text() == "آماده"
     assert win.status_pill.property("tone") == "idle"
     assert win.state_value.text() == "آماده"
@@ -182,17 +181,17 @@ def test_main_window_default_state_is_compact_persian_and_rtl(qtbot, qapp):
     assert "System Tray" in " ".join(texts)  # informative hint retained in the Persian sentence
 
 
-def test_main_window_hold_mode_instruction_variant(qtbot):
+def test_main_window_double_tap_instruction_variant(qtbot):
     state = make_state(
-        activation_mode="hold",
-        activation_instruction_fa="«Alt راست» را نگه دارید، فارسی بگویید و رها کنید؛ متن به‌صورت خودکار تایپ می‌شود.",
+        activation_mode="double_tap_esc",
+        activation_instruction_fa="دو بار سریع «Alt راست» را بزنید، فارسی بگویید و برای پایان Esc را بزنید؛ متن به‌صورت خودکار تایپ می‌شود.",
         recording=True, activity="recording", recording_elapsed=2.0,
     )
     win, ctl = make_main(qtbot, state)
-    assert win.mode_label.text() == "نگه دارید"
-    assert "نگه دارید" in win.shortcut_help.text()
-    assert "به‌تنهایی" not in win.shortcut_hint.text()
-    assert "در حال ضبط" in win.state_value.text() and "پایان: Esc" not in win.state_value.text()
+    assert win.mode_label.text() == "دو بار بزنید + Esc"
+    assert "دو بار" in win.shortcut_help.text() and "Esc" in win.shortcut_help.text()
+    assert "به‌تنهایی" in win.shortcut_hint.text()
+    assert "در حال ضبط" in win.state_value.text() and "پایان: Esc" in win.state_value.text()
 
 
 def test_main_window_model_setup_banner_and_download_action(qtbot):
@@ -319,7 +318,7 @@ def test_main_window_recording_state_and_tick_timer(qtbot, qapp):
     assert win.status_pill.text() == "در حال ضبط"
     assert win.status_pill.property("tone") == "recording"
     assert "در حال ضبط" in win.state_value.text()
-    assert "پایان: Esc" in win.state_value.text()
+    assert "پایان: Esc" not in win.state_value.text()
     assert "۰۰:۰۳" in win.state_value.text()
     assert not win.test_button.isEnabled()
     assert not win.settings_button.isEnabled()
@@ -497,8 +496,8 @@ def test_settings_dialog_shows_current_values_and_saves_new_settings(qtbot, tmp_
         shortcut="f8", microphone=FAKE_DEVICE_2.key, run_at_startup=True,
         processing_mode="cpu", model="large-v3-turbo",
     )
-    # Default UI state for a fresh Settings is double-tap + Esc.
-    assert current.activation_mode == "double_tap_esc"
+    # Default UI state for a fresh Settings is hold-to-talk.
+    assert current.activation_mode == "hold"
 
     def save_cb(new: Settings):
         saved.append(new)
@@ -510,7 +509,8 @@ def test_settings_dialog_shows_current_values_and_saves_new_settings(qtbot, tmp_
     qtbot.wait(30)
     assert dlg.windowTitle() == "تنظیمات آوا"
     assert dlg.layoutDirection() == Qt.LayoutDirection.RightToLeft
-    assert dlg.activation_combo.currentData() == "double_tap_esc"
+    assert dlg.activation_combo.currentData() == "hold"
+    assert "نگه دارید" in dlg.shortcut_hint.text()
     assert dlg.shortcut_combo.currentData() == "f8"
     assert dlg.mic_combo.currentData() == FAKE_DEVICE_2.key
     assert dlg.mode_combo.currentData() == "cpu"
@@ -522,16 +522,18 @@ def test_settings_dialog_shows_current_values_and_saves_new_settings(qtbot, tmp_
     assert str(models.model_dir("large-v3-turbo")) in dlg.model_path.text()
     assert dlg.error_label.isHidden()
 
-    # Change every field and save: switch to hold mode as well.
-    dlg.activation_combo.setCurrentIndex(dlg.activation_combo.findData("hold"))
+    # Change every field and save: switch from default hold to double-tap + Esc.
+    dlg.activation_combo.setCurrentIndex(dlg.activation_combo.findData("double_tap_esc"))
     dlg.shortcut_combo.setCurrentIndex(dlg.shortcut_combo.findData("right_alt"))
     dlg.mic_combo.setCurrentIndex(dlg.mic_combo.findData(FAKE_DEVICE.key))
     dlg.mode_combo.setCurrentIndex(dlg.mode_combo.findData("auto"))
     dlg.model_combo.setCurrentIndex(dlg.model_combo.findData("small"))
+    dlg.hotwords_edit.setText("قهوه، کافه")
     dlg.startup_check.setChecked(False)
     qtbot.wait(20)
-    assert "نگه دارید" in dlg.shortcut_hint.text()
-    assert "AltGr" in dlg.shortcut_hint.text()
+    hint_text = dlg.shortcut_hint.text()
+    assert "دو بار" in hint_text or "به‌تنهایی" in hint_text
+    assert "AltGr" in hint_text
     assert "CUDA" in dlg.hardware_hint.text() and "خودکار" in dlg.hardware_hint.text()
     assert "نصب نشده" in dlg.model_status.text()
     assert dlg.model_path.text().endswith("models\\small") or dlg.model_path.text().endswith("models/small")
@@ -541,27 +543,31 @@ def test_settings_dialog_shows_current_values_and_saves_new_settings(qtbot, tmp_
     assert len(saved) == 1
     new = saved[0]
     assert new == Settings(
-        shortcut="right_alt", activation_mode="hold", microphone=FAKE_DEVICE.key,
-        run_at_startup=False, processing_mode="auto", model="small",
+        shortcut="right_alt", activation_mode="double_tap_esc", microphone=FAKE_DEVICE.key,
+        run_at_startup=False, processing_mode="auto", model="small", hotwords="قهوه، کافه",
     )
 
 
-def test_settings_dialog_double_tap_hint_and_option_order(qtbot, tmp_path):
+def test_settings_dialog_activation_hint_and_option_order(qtbot, tmp_path):
     models = make_models(tmp_path)
     dlg = SettingsDialog(Settings(), [FAKE_DEVICE], HARDWARE, models, lambda new: (True, ""))
     qtbot.addWidget(dlg)
     dlg.show()
     qtbot.wait(20)
     assert [dlg.activation_combo.itemData(i) for i in range(dlg.activation_combo.count())] == [
-        "double_tap_esc", "hold",
+        "hold", "double_tap_esc",
     ]
-    assert "دو بار" in dlg.activation_combo.currentText() and "Esc" in dlg.activation_combo.currentText()
+    assert "نگه" in dlg.activation_combo.currentText()
     hint = dlg.shortcut_hint.text()
-    assert "دو بار" in hint and "Esc" in hint and "نگه‌داشتن کلید به‌تنهایی" in hint
-    dlg.activation_combo.setCurrentIndex(dlg.activation_combo.findData("hold"))
+    assert "نگه دارید" in hint and "به‌تنهایی" not in hint
+    assert dlg.activation_combo.currentData() == "hold"
+    dlg.activation_combo.setCurrentIndex(dlg.activation_combo.findData("double_tap_esc"))
     qtbot.wait(20)
-    assert "نگه دارید" in dlg.shortcut_hint.text() and "به‌تنهایی" not in dlg.shortcut_hint.text()
-    assert dlg.build_settings().activation_mode == "hold"
+    assert "دو بار" in dlg.shortcut_hint.text() and "به‌تنهایی" in dlg.shortcut_hint.text()
+    assert dlg.build_settings().activation_mode == "double_tap_esc"
+    assert dlg.hotwords_edit.text() == ""
+    dlg.hotwords_edit.setText("  قهوه، کافه  ")
+    assert dlg.build_settings().hotwords == "قهوه، کافه"
 
 
 def test_settings_dialog_save_failure_keeps_dialog_open_with_error(qtbot, tmp_path):
@@ -646,15 +652,15 @@ def first_run_state() -> dict:
     )
 
 
-def test_first_run_dialog_explains_double_tap_and_escape(qtbot):
-    dlg = FirstRunDialog(first_run_state())
+def test_first_run_dialog_explains_hold_to_talk_and_accepts(qtbot):
+    dlg = FirstRunDialog(first_run_state())  # default activation is hold-to-talk
     qtbot.addWidget(dlg)
     dlg.show()
     qtbot.wait(20)
     texts = " ".join(all_label_texts(dlg))
     assert "به آوا خوش آمدید" in texts
-    assert "دو بار" in texts and "Alt راست" in texts and "Esc" in texts
-    assert "نگه دارید و فارسی" not in texts
+    assert "نگه دارید" in texts and "Alt راست" in texts and "رها کنید" in texts
+    assert "دو بار سریع" not in texts
     assert "توربو" in texts and "۱٫۵" in texts
     assert r"C:\Data\AAVA\models\large-v3-turbo" in texts
     assert "آفلاین" in texts
@@ -663,15 +669,16 @@ def test_first_run_dialog_explains_double_tap_and_escape(qtbot):
     assert dlg.result() == FirstRunDialog.DialogCode.Accepted
 
 
-def test_first_run_dialog_hold_mode_variant(qtbot):
+def test_first_run_dialog_double_tap_mode_variant(qtbot):
     state = first_run_state()
-    state["activation_mode"] = "hold"
+    state["activation_mode"] = "double_tap_esc"
+    state["activation_instruction_fa"] = "دو بار سریع «Alt راست» را بزنید و برای پایان Esc بزنید."
     dlg = FirstRunDialog(state)
     qtbot.addWidget(dlg)
     dlg.show()
     qtbot.wait(20)
     texts = " ".join(all_label_texts(dlg))
-    assert "نگه دارید" in texts and "دو بار سریع" not in texts
+    assert "دو بار سریع" in texts and "Esc" in texts
 
 
 def test_first_run_dialog_later_button_rejects(qtbot):
@@ -744,6 +751,46 @@ class FakeUIController(QObject):
     def apply_settings(self, new):
         self.applied.append(new)
         return True, ""
+
+
+def test_app_ui_hidden_to_tray_and_hold_overlay_while_window_hidden(qtbot, qapp):
+    from aava.ui.app_ui import AppUI
+
+    ctl = FakeUIController(make_state())  # hold-to-talk default
+    ui = AppUI(qapp, ctl)
+    qtbot.addWidget(ui.main_window)
+    qtbot.addWidget(ui.indicator)
+    ui.start(show_window=False)  # --hidden / Windows startup behaviour
+    qapp.processEvents()
+    assert ctl.started == 1
+    assert not ui.main_window.isVisible()
+    assert ctl.shutdown_calls == 0
+
+    # Simulate a tray-capable desktop (offscreen QPA has no system tray):
+    # closing the main window hides it to the tray; the controller keeps running.
+    ui.tray_available = True
+    ui.main_window.set_tray_available(True)
+    ui.main_window.close()
+    qapp.processEvents()
+    assert not ui.main_window.isVisible()
+    assert ctl.shutdown_calls == 0
+
+    # Hold-to-talk events arriving while the window is hidden still show the overlay.
+    ctl.overlay_requested.emit("recording", "در حال ضبط…")
+    qapp.processEvents()
+    assert ui.indicator.mode == "recording" and ui.indicator.isVisible()
+    ctl.overlay_requested.emit("processing", "در حال تبدیل گفتار به متن…")
+    qapp.processEvents()
+    assert ui.indicator.mode == "processing"
+    assert not ui.main_window.isVisible()
+    ctl.overlay_requested.emit("success", "متن تایپ شد.")
+    ctl.overlay_requested.emit("idle", "")
+    qapp.processEvents()
+    assert ui.indicator.mode == "hidden"
+
+    ui.quit()
+    qapp.processEvents()
+    assert ctl.shutdown_calls == 1
 
 
 def test_app_ui_wiring_with_fake_controller(qtbot, qapp):

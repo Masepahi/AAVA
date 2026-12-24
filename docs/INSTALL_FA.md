@@ -18,7 +18,7 @@
 
 ## روش ۱: نصب با فایل Setup (پیشنهادی)
 
-1. فایل `AAVA-Setup-1.2.0.exe` را از پوشه `installer\output` (یا محل انتشار) اجرا کنید.
+1. فایل `AAVA-Setup-1.3.0.exe` را از پوشه `installer\output` (یا محل انتشار) اجرا کنید.
 2. اگر ویندوز SmartScreen هشدار داد، چون فایل امضای تجاری ندارد، روی **More info** و سپس **Run anyway** بزنید.
 3. در صفحه مقصد، مسیر پیش‌فرض `C:\Program Files\AAVA` را بپذیرید یا مسیر دیگری انتخاب کنید.
 4. در صفحه وظایف:
@@ -30,13 +30,13 @@
 نصب بی‌صدا (برای استقرار سازمانی):
 
 ```powershell
-Start-Process -FilePath .\AAVA-Setup-1.2.0.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+Start-Process -FilePath .\AAVA-Setup-1.3.0.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
 ```
 
 نصب‌کننده به‌طور پیش‌فرض به دسترسی مدیر نیاز دارد. برای نصب در مسیر دلخواه: `/DIR="D:\Apps\AAVA"`. برای نصب بدون دسترسی مدیر (فقط برای کاربر جاری، در `%LOCALAPPDATA%\Programs\AAVA`) می‌توانید از سوییچ `/CURRENTUSER` استفاده کنید:
 
 ```powershell
-Start-Process -FilePath .\AAVA-Setup-1.2.0.exe -ArgumentList '/CURRENTUSER','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
+Start-Process -FilePath .\AAVA-Setup-1.3.0.exe -ArgumentList '/CURRENTUSER','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait
 ```
 
 ## روش ۲: نسخه پرتابل

@@ -395,7 +395,7 @@ class MainWindow(QMainWindow):
 
         # Shortcut card
         self.keycap.setText(state["shortcut_label_fa"])
-        activation_mode = state.get("activation_mode", "double_tap_esc")
+        activation_mode = state.get("activation_mode", "hold")
         double_tap = activation_mode == "double_tap_esc"
         self.mode_label.setText("دو بار بزنید + Esc" if double_tap else "نگه دارید")
         self.shortcut_help.setText(

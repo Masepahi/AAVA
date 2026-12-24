@@ -689,20 +689,20 @@ def test_update_shortcut_resets_double_tap_state():
     assert double_tap(s, clock, vk=VK_F9, flags=0, gap=0.05).action == Action.PRESS
 
 
-def test_factory_selects_default_double_tap_and_optional_hold_mode():
-    assert DEFAULT_ACTIVATION_MODE == ACTIVATION_DOUBLE_TAP_ESC
-    assert ACTIVATION_MODES == (ACTIVATION_DOUBLE_TAP_ESC, ACTIVATION_HOLD)
+def test_factory_defaults_to_hold_and_optional_double_tap_mode():
+    assert DEFAULT_ACTIVATION_MODE == ACTIVATION_HOLD
+    assert ACTIVATION_MODES == (ACTIVATION_HOLD, ACTIVATION_DOUBLE_TAP_ESC)
     clock = FakeClock()
     default_state = create_hook_state("right_alt", clock=clock)
-    assert isinstance(default_state, DoubleTapEscState)
-    assert default_state.activation_mode == ACTIVATION_DOUBLE_TAP_ESC
-    explicit_double = create_hook_state("f8", "double_tap_esc", clock=clock)
-    assert isinstance(explicit_double, DoubleTapEscState) and explicit_double.shortcut.id == "f8"
-    hold_state = create_hook_state("right_alt", ACTIVATION_HOLD)
-    assert isinstance(hold_state, HookState)
-    assert hold_state.activation_mode == ACTIVATION_HOLD
+    assert isinstance(default_state, HookState)
+    assert default_state.activation_mode == ACTIVATION_HOLD
+    explicit_hold = create_hook_state("f8", "hold")
+    assert isinstance(explicit_hold, HookState) and explicit_hold.shortcut.id == "f8"
+    double_state = create_hook_state("right_alt", ACTIVATION_DOUBLE_TAP_ESC, clock=clock)
+    assert isinstance(double_state, DoubleTapEscState)
+    assert double_state.activation_mode == ACTIVATION_DOUBLE_TAP_ESC
     unknown = create_hook_state("right_alt", "not-a-mode", clock=clock)
-    assert isinstance(unknown, DoubleTapEscState)
+    assert isinstance(unknown, HookState)
 
 
 def test_activation_labels_and_instructions_are_persian_and_explicit():
@@ -715,25 +715,27 @@ def test_activation_labels_and_instructions_are_persian_and_explicit():
     assert "نگه دارید" in hold_text and "F8" in hold_text and "Esc" not in hold_text
 
 
-def test_double_tap_hook_lifecycle_uses_selected_mode():
+def test_hook_lifecycle_defaults_to_hold_and_switches_to_double_tap():
     if os.name != "nt":
         pytest.skip("Windows low-level keyboard hook")
     from aava.keyboard.hook import KeyboardHook
 
     hook = KeyboardHook("right_alt")
-    assert isinstance(hook.state, DoubleTapEscState)
-    hook.update_shortcut("f9", ACTIVATION_HOLD)
-    assert isinstance(hook.state, HookState) and hook.state.shortcut.id == "f9"
-    hook.interaction_finished()
-    hook.update_shortcut("right_alt", ACTIVATION_DOUBLE_TAP_ESC)
-    assert isinstance(hook.state, DoubleTapEscState)
+    assert isinstance(hook.state, HookState)  # hold Right Alt to talk is default again
     hook.start()
     try:
         assert hook.running
         assert hook.poll_physical() is False
+        # Switching the optional interaction mode rebuilds the state machine.
+        hook.update_shortcut("right_alt", ACTIVATION_DOUBLE_TAP_ESC)
+        assert isinstance(hook.state, DoubleTapEscState)
         # Polling with no key down must never stop a double-tap recording.
         hook.state.active = True
         hook.poll_physical()
         assert hook.state.active is True
+        # Back to hold mode; a physically "up" poll never force-releases hold PTT.
+        hook.update_shortcut("f9", ACTIVATION_HOLD)
+        assert isinstance(hook.state, HookState) and hook.state.shortcut.id == "f9"
+        hook.interaction_finished()
     finally:
         hook.stop()

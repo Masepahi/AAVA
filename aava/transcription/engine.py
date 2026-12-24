@@ -141,10 +141,11 @@ def split_audio_chunks(
 
 
 class WhisperEngine:
-    def __init__(self, model_dir: Path | str, model_id: str, mode: str = "auto"):
+    def __init__(self, model_dir: Path | str, model_id: str, mode: str = "auto", hotwords: str = ""):
         self.model_dir = Path(model_dir)
         self.model_id = model_id
         self.mode = mode if mode in ("auto", "cuda", "cpu") else "auto"
+        self.hotwords = hotwords or ""
         self._model = None
         self.device_used: str | None = None
         self.compute_type: str | None = None
@@ -301,8 +302,7 @@ class WhisperEngine:
                 if chunk.size == 0:
                     continue
                 chunk_count += 1
-                segments, info = self._model.transcribe(
-                    chunk,
+                kwargs = dict(
                     language=PERSIAN_LANGUAGE,
                     task="transcribe",
                     beam_size=5,
@@ -318,6 +318,11 @@ class WhisperEngine:
                     compression_ratio_threshold=2.4,
                     log_prob_threshold=-1.0,
                 )
+                hotwords = (self.hotwords or "").strip()
+                if hotwords:
+                    # faster-whisper 1.2 expects a single string of words/phrases.
+                    kwargs["hotwords"] = " ".join(hotwords.split())
+                segments, info = self._model.transcribe(chunk, **kwargs)
                 if getattr(info, "language", PERSIAN_LANGUAGE) not in (None, PERSIAN_LANGUAGE):
                     logger.warning("unexpected_language_info", extra={"language": getattr(info, "language", "")})
                 part_parts: list[str] = []

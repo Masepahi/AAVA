@@ -150,6 +150,30 @@ def _join_plural(match: re.Match[str]) -> str:
     return match.group(1) + ZWNJ + match.group(2)
 
 
+_COFFEE_PREV_CONTEXT_RE = re.compile(
+    rf"(^|\s)(یه|یک|فنجان|پیاله|کافه|کافی)\s+قوه{_WORD_BOUNDARY_AFTER}"
+)
+_COFFEE_NEXT_CONTEXT_RE = re.compile(
+    rf"{_WORD_BOUNDARY_BEFORE}قوه(?=\s+(?:تلخ|شیرین|ترکیبی|ترک|فرانسوی|فرانسه|اسپرسو|"
+    rf"بخورم|می‌خورم|بخوریم|بگیرم|بگیر|لطفاً|لطفا|بخوام|می‌خوام|دوست دارم){_WORD_BOUNDARY_AFTER})"
+)
+
+
+def correct_persian_common_words(text: str) -> str:
+    """Conservative context-aware fixes for frequent Persian ASR slips.
+
+    Only clearly wrong forms (قحوه/غهوه) and «قوه» inside an unmistakable
+    coffee/drink context become «قهوه». Legitimate uses such as «قوه عاقله»
+    or «کوه» are left untouched.
+    """
+    if not text:
+        return text
+    s = re.sub(rf"{_WORD_BOUNDARY_BEFORE}(?:قحوه|غهوه){_WORD_BOUNDARY_AFTER}", "قهوه", text)
+    s = _COFFEE_PREV_CONTEXT_RE.sub(r"\1\2 قهوه", s)
+    s = _COFFEE_NEXT_CONTEXT_RE.sub("قهوه", s)
+    return s
+
+
 def normalize_persian_text(text: str | None) -> str:
     """Normalize Persian transcription output while preserving its meaning."""
     if not text:
@@ -178,6 +202,7 @@ def normalize_persian_text(text: str | None) -> str:
     s = re.sub(r"\n{3,}", "\n\n", s)
     # Never start/end with a dangling space or ZWNJ.
     s = s.strip().strip(ZWNJ).strip()
+    s = correct_persian_common_words(s)
     return s
 
 
